@@ -92,15 +92,19 @@ const scaleupFile = 'scaleup_openai_gpt-oss-20b.json';
 let scaleupTurns = 0;
 let scaleupTriggered = 0;
 let scaleupExamples = [];
+const scaleupByScenario = {}; // scenarioId -> { turns, triggered }
 if (fs.existsSync(path.join(runsDir, scaleupFile))) {
   const scaleupData = loadJSON(scaleupFile);
   for (const it of scaleupData.iterations) {
-    for (const scenarioTurns of Object.values(it.results)) {
+    for (const [scenarioId, scenarioTurns] of Object.entries(it.results)) {
+      scaleupByScenario[scenarioId] ??= { turns: 0, triggered: 0 };
       for (const t of scenarioTurns) {
         if (t.error) continue;
         scaleupTurns++;
+        scaleupByScenario[scenarioId].turns++;
         if (t.truncatedBySingleSegment) {
           scaleupTriggered++;
+          scaleupByScenario[scenarioId].triggered++;
           scaleupExamples.push({ kept: t.rawReplyText, dropped: t.droppedText });
         }
       }
@@ -178,6 +182,15 @@ out += `
 - Large-scale follow-up turns: ${scaleupTurns} (${scaleupTriggered} triggered)
 - **Combined: ${prodTotalTurns} turns, ${prodTotalTriggered} triggered — rate ${(100 * prodRate).toFixed(3)}%**
 - **95% Wilson score confidence interval: [${(100 * prodCiLow).toFixed(3)}%, ${(100 * prodCiHigh).toFixed(3)}%]**
+
+### Per-scenario breakdown (large-scale run only)
+
+| Scenario | Triggers / Turns | Rate | 95% Wilson CI |
+|---|---|---|---|
+${Object.entries(scaleupByScenario).map(([id, { turns, triggered }]) => {
+  const [lo, hi] = wilsonCI(triggered, turns);
+  return `| \`${id}\` | ${triggered} / ${turns} | ${(100 * triggered / turns).toFixed(2)}% | [${(100 * lo).toFixed(2)}%, ${(100 * hi).toFixed(2)}%] |`;
+}).join('\n')}
 
 ${scaleupExamples.length ? `Verified trigger examples (kept text / dropped continuation), all ${scaleupExamples.length} from the large-scale run:\n\n` + scaleupExamples.map((e, i) => `${i + 1}. KEPT: "...${e.kept.slice(-60)}" | DROPPED: "${e.dropped}"`).join('\n') : ''}
 

@@ -58,7 +58,13 @@ one known false-positive class (missing space after an ordinary
 abbreviation). This measured rate falls almost exactly inside the
 low-single-digit-percent range this paper's own reasoning, developed
 *before* this data existed, had predicted as consistent with a problem
-real enough to justify building a production defense. We additionally run
+real enough to justify building a production defense. The aggregate rate
+also hides real structure: all 15 triggers concentrate in just two of the
+seven scenarios — both built around sequential, multi-field information
+gathering — with zero triggers across the other five, a statistically
+genuine (non-overlapping-confidence-interval) difference we surface as a
+falsifiable hypothesis for future work rather than a confirmed
+mechanism. We additionally run
 a small, deterministic robustness check directly against the heuristic's
 matching rule (no LLM involved) and find a concrete,
 previously-undocumented false-positive risk: certain realistic front-desk
@@ -138,7 +144,10 @@ Our contributions:
    production model specifically that **measured a real occurrence rate
    of 0.90% (95% CI [0.55%, 1.48%])**, with every triggering turn manually
    verified via a captured-dropped-text methodology we introduce
-   specifically to make this verification possible.
+   specifically to make this verification possible, and a scenario-level
+   breakdown showing this rate is not uniform — it concentrates
+   statistically significantly in sequential, multi-field
+   information-gathering exchanges specifically.
 3. A deterministic robustness check of that same defense's matching rule,
    independent of any LLM, which surfaces a concrete, previously
    undocumented false-positive risk (certain all-capital dotted
@@ -215,7 +224,7 @@ interruption (barge-in), across ten enterprise domains. Both are valuable
 context for the broader claim that production-grade reliability in voice
 agents remains an open problem, but neither directly studies the
 self-dialogue failure mode or its mitigation; we treat barge-in-style
-evaluation as future work (Section 7).
+evaluation as future work (Section 8).
 
 **Adjacent, differently-scoped reliability work.** Two recent papers are
 close enough to warrant explicitly distinguishing from this work. Dubey [8]
@@ -669,6 +678,42 @@ evidence that all 15 are true positives: the heuristic correctly
 identified and stopped a real, live instance of the exact failure mode
 it was built to catch, each time.
 
+**The failure mode is not evenly distributed across scenarios — it
+concentrates in two of the seven.** All 15 triggers come from exactly two
+of the seven scripted scenarios:
+
+| Scenario | Triggers / Turns | Rate | 95% Wilson CI |
+|---|---|---|---|
+| `booking-simple` | 10 / 294 | 3.40% | [1.86%, 6.15%] |
+| `reschedule` | 5 / 289 | 1.73% | [0.74%, 3.99%] |
+| `insurance-question` | 0 / 286 | 0.00% | [0.00%, 1.33%] |
+| `angry-caller` | 0 / 290 | 0.00% | [0.00%, 1.31%] |
+| `ambiguous-multi-ask` | 0 / 155 | 0.00% | [0.00%, 2.42%] |
+| `rambling-caller` | 0 / 193 | 0.00% | [0.00%, 1.95%] |
+| `rapid-topic-switch` | 0 / 122 | 0.00% | [0.00%, 3.05%] |
+
+`booking-simple`'s confidence interval does not overlap with any
+zero-trigger scenario's interval — this is a genuine, not merely
+noisy, difference. The two scenarios where the failure mode actually
+occurs share a structural feature the other five do not: both are
+**multi-turn, sequential information-gathering exchanges** — the agent
+asks for one field (name, then insurance, then date of birth; or an
+appointment date, then a time), receives it, and must immediately ask
+for the next one, turn after turn. The five scenarios with zero triggers
+are each a single complex request answered in one reply (an ambiguous
+multi-part question, a rambling complaint, a rapid topic switch) rather
+than a repeated ask-receive-ask-again pattern. We offer this as a
+plausible, falsifiable hypothesis for a future study to test directly —
+that the failure mode is specifically elevated by prompts structurally
+similar to "collect the next field" — rather than a confirmed mechanism,
+since this paper's seven scenarios were not designed to isolate this
+variable. It also means the single aggregate 0.903% rate (above) should
+not be read as a uniform background rate: a production system whose
+actual call-mix is dominated by multi-field intake conversations (as
+many real receptionist systems are) would likely see this failure mode
+meaningfully more often than 0.903% of turns, and one dominated by
+single-request exchanges meaningfully less.
+
 **What this does and does not establish.** This result gives us, for the
 first time, a directly measured true-positive rate and strong circumstantial
 evidence for high precision (0 of the 15 observed triggers show any sign
@@ -773,6 +818,13 @@ and occurs at a measured rate of 0.903% (95% CI [0.548%, 1.484%])** across
 1,662 total production-model turns. This is, as far as we are aware, the
 first directly measured occurrence rate for a self-dialogue failure mode
 in a deployed voice-agent system, rather than an assumed or bounded one.
+That aggregate figure itself hides real structure, however: the
+per-scenario breakdown (Section 5.1) shows all 15 triggers concentrated
+in the two scenarios built around sequential, multi-field information
+gathering, with zero triggers across five scenarios built around
+answering a single complex request — meaning 0.903% is best read as a
+blended average over a call-mix-dependent rate, not a single intrinsic
+property of the model.
 
 The measured rate is consistent with — almost a direct confirmation of —
 the reasoning the earlier, pre-scale-up draft had used to argue the null
@@ -925,6 +977,13 @@ the result?)
   models as well, to see whether their occurrence rate differs from the
   production model's measured 0.903% — the original 144-turn study was
   too small to detect a difference at this scale even if one exists.
+- **Test the sequential-information-gathering hypothesis directly**
+  (Section 5.1): design a dedicated set of scenarios that deliberately
+  vary only this one structural property (repeated ask-receive-ask-again
+  turns vs. single-request-and-respond turns) to confirm or refute
+  whether it is actually the causal driver behind the scenario-level
+  concentration we observed, rather than an incidental property of the
+  two specific scenarios that happened to have it.
 - A barge-in / turn-taking evaluation in the style of IHBench [7],
   adapted to this system.
 - The deferred cloud-API comparison sample (a small batch run through real

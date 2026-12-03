@@ -877,6 +877,36 @@ event. Full `paper.md` rewrite done (Abstract through Reproducibility
 statement) and cross-checked against `research/analyze_results.mjs`'s
 own computed output, not hand-calculated.
 
+**2026-12-04, strict self-review (Aoun asked Claude to review the whole
+repo like a strict professor deciding whether to accept it).** Fetched
+the live GitHub version directly (not just local files) to confirm what
+was being reviewed really is what's published — confirmed byte-identical.
+Found and fixed two real issues:
+1. **A genuine cross-reference bug**, present since an earlier draft and
+   missed by all 4 prior external reviews: "we treat barge-in-style
+   evaluation as future work (Section 7)" should have said Section 8
+   (Future Work is 8; Section 7 is Threats to Validity). Checked all 49
+   section cross-references in the paper one by one — this was the only
+   wrong one.
+2. **A genuinely new, previously-undisclosed finding**, caught by
+   checking whether the 15 scale-up triggers were evenly spread across
+   the 7 scenarios or concentrated: **all 15 came from exactly 2 of the
+   7 scenarios** (`booking-simple`: 10/294 = 3.40%, `reschedule`: 5/289
+   = 1.73%), with **zero** triggers across the other 5 scenarios (1,046
+   combined turns). `booking-simple`'s 95% CI [1.86%, 6.15%] does not
+   overlap with any zero-trigger scenario's CI — a real, not noisy,
+   difference. Both high-trigger scenarios share a structural feature
+   the other 5 lack: sequential, multi-field information-gathering
+   (ask for name, then insurance, then DOB; or a date, then a time) vs.
+   a single complex request answered in one reply. Added this as a new
+   Results 5.1 subsection (with per-scenario Wilson CIs), a Discussion
+   mention, an Abstract mention, a Contributions mention, and a Future
+   Work item proposing a dedicated follow-up to test the hypothesis
+   directly. Extended `research/analyze_results.mjs` to compute the
+   per-scenario table programmatically (not hand-calculated) — verified
+   its output matches the paper's numbers exactly before writing them
+   down.
+
 **Next action: still B4** — send the message (now backed by an even
 stronger paper, with a real measured finding instead of a null result)
 whenever ready.
