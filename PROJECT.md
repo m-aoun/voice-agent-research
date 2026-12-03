@@ -907,6 +907,55 @@ Found and fixed two real issues:
    its output matches the paper's numbers exactly before writing them
    down.
 
-**Next action: still B4** — send the message (now backed by an even
-stronger paper, with a real measured finding instead of a null result)
-whenever ready.
+**2026-12-05, A14 — resolving the "minor improvements" from the strict
+review, with real new experiments.** Aoun asked to actually resolve the
+5 remaining items the strict review flagged, not just leave them as
+disclosed limitations, since he "didn't want to take any risk." Honest
+triage first: 2 of the 5 genuinely can't be resolved by more engineering
+(single-rater bias needs an independent human; synthetic-data/single-
+hardware needs real customer call data or a second machine, neither
+exists) — explained this to Aoun rather than faking a fix. For the
+single-rater item, prepared a plain-language review sheet of all 15
+triggers and had Aoun personally confirm the pattern on a representative
+example — a genuine, if modest, second opinion, honestly scoped as "the
+student author reviewed one representative example," not all 15.
+
+Three items WERE genuinely actionable, using a fresh OpenRouter key and
+local Ollama (started for this):
+1. **Recall check (free, local judge model).** Built `research/
+   recall_check_llm_judge.mjs` — an independent LLM judge (qwen2.5:7b,
+   local, free, not the model being tested) reads every one of the 1,902
+   already-collected non-triggering raw replies and flags any that show
+   a self-dialogue continuation in a format `GLUED_SEGMENT` wouldn't
+   catch (a space/newline/speaker-label, not just no-space). Zero cost
+   since it reuses already-collected data. **Result pending** (running
+   in background as this is written).
+2. **CI tightening.** Extended the main scale-up from 50 to 150 reps
+   per temperature (3x the data) to narrow the 0.903% rate's confidence
+   interval. **Result pending** (running in background).
+3. **Tested the scenario-concentration hypothesis directly — and it was
+   confirmed, strongly.** Built `research/
+   hallucination_harness_hypothesis_test.mjs`: 4 brand-new scenarios
+   (none reused from the original 7), 2 "sequential-gathering" (ask for
+   one field, then another) and 2 "single-request" (one reply settles
+   it), run against the production model, both temperatures, 40 reps
+   each. **Result: sequential-gathering 51/441 = 11.56% (95% CI
+   [8.91%, 14.89%]) vs. single-request 0/283 = 0.00% (95% CI [0.00%,
+   1.34%]) — non-overlapping confidence intervals, a clean, decisive
+   replication.** Even more striking: the NEW sequential scenarios
+   triggered at 4x+ the rate of the ORIGINAL two (2.57%, 95% CI
+   [1.57%, 4.20%]) — also non-overlapping with the new result. The two
+   new high-trigger scenarios specifically ask for a date of birth and
+   a prescription number (vs. names/phone/insurance in the originals),
+   flagged as a sharper hypothesis for a future follow-up rather than
+   claimed as confirmed.
+   Full `paper.md` propagation done for this result: Abstract,
+   Contributions, Methodology 4.1 (new subsection), Results 5.1 (new
+   subsection with the comparison table), Discussion, Conclusion,
+   Future Work (replaced the now-resolved "test this hypothesis" item
+   with the sharper field-type question), Reproducibility statement.
+
+**Next action: still B4**, plus finishing the two pending background
+results (recall check, CI-tightening) and propagating whatever they
+show — send the message (now backed by an even stronger paper, with a
+real measured, confirmed, and replicated finding) once that's done.

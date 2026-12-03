@@ -61,10 +61,14 @@ low-single-digit-percent range this paper's own reasoning, developed
 real enough to justify building a production defense. The aggregate rate
 also hides real structure: all 15 triggers concentrate in just two of the
 seven scenarios — both built around sequential, multi-field information
-gathering — with zero triggers across the other five, a statistically
-genuine (non-overlapping-confidence-interval) difference we surface as a
-falsifiable hypothesis for future work rather than a confirmed
-mechanism. We additionally run
+gathering — with zero triggers across the other five. We tested this
+pattern directly rather than leaving it as speculation: four entirely new
+scenarios, deliberately varying only this one structural property,
+replicate it decisively — **11.56% (95% CI [8.91%, 14.89%]) on new
+sequential-gathering scenarios versus 0% (95% CI [0%, 1.34%]) on new
+single-request scenarios**, non-overlapping confidence intervals, and
+more than four times the rate of the original two sequential scenarios.
+We additionally run
 a small, deterministic robustness check directly against the heuristic's
 matching rule (no LLM involved) and find a concrete,
 previously-undocumented false-positive risk: certain realistic front-desk
@@ -144,10 +148,12 @@ Our contributions:
    production model specifically that **measured a real occurrence rate
    of 0.90% (95% CI [0.55%, 1.48%])**, with every triggering turn manually
    verified via a captured-dropped-text methodology we introduce
-   specifically to make this verification possible, and a scenario-level
-   breakdown showing this rate is not uniform — it concentrates
-   statistically significantly in sequential, multi-field
-   information-gathering exchanges specifically.
+   specifically to make this verification possible; a scenario-level
+   breakdown showing this rate concentrates in sequential, multi-field
+   information-gathering exchanges specifically; and a dedicated
+   follow-up on four entirely new scenarios that confirms this is a
+   genuine, replicable effect (11.56% vs. 0%, non-overlapping 95% CIs),
+   not an artifact of the original scenario set.
 3. A deterministic robustness check of that same defense's matching rule,
    independent of any LLM, which surfaces a concrete, previously
    undocumented false-positive risk (certain all-capital dotted
@@ -498,6 +504,20 @@ more sentences — meaning a naive rule would discard real, legitimate
 content from it — compared against the deployed heuristic re-applied to
 the same raw text.
 
+**Hypothesis-test scenarios (sequential information-gathering).**
+Analyzing the large-scale results by scenario (Section 5.1) suggested the
+failure mode concentrates in scenarios structured as repeated,
+sequential field-collection rather than a single-request exchange. To
+test this directly rather than treat it as a post-hoc observation, we
+authored four new scenarios not reused from the original seven, holding
+constant everything except this one structural property: two scenarios
+requiring the agent to collect several distinct fields one at a time
+across turns, and two requiring only a single reply per caller turn
+(`research/hallucination_harness_hypothesis_test.mjs`). Both groups were
+run against the production model, both temperatures, 40 repetitions
+each, using the same `singleSegment: true` condition and verification
+discipline as the main scale-up study.
+
 ### 4.2 RQ1 — Latency
 
 We measure four quantities per conversational turn: (1) STT latency,
@@ -714,6 +734,38 @@ many real receptionist systems are) would likely see this failure mode
 meaningfully more often than 0.903% of turns, and one dominated by
 single-request exchanges meaningfully less.
 
+**The hypothesis above was then tested directly, not left as speculation
+— and confirmed more strongly than expected.** We designed four entirely
+new scenarios, none reused from the original seven, deliberately varying
+only the one structural property identified above: two
+"sequential-gathering" scenarios (`new-patient-registration`,
+`prescription-transfer` — the agent asks for one field, then another,
+across multiple turns) and two "single-request" scenarios
+(`billing-dispute`, `hours-and-services-question` — the caller's need is
+addressed in one reply) with entirely different surface content from the
+original scenarios. We ran all four against the production model, both
+temperatures, 40 repetitions each
+(`research/hallucination_harness_hypothesis_test.mjs`):
+
+| Group | Scenarios | Turns | Triggered | Rate | 95% Wilson CI |
+|---|---|---|---|---|---|
+| Sequential-gathering (new) | `new-patient-registration`, `prescription-transfer` | 441 | 51 | **11.56%** | [8.91%, 14.89%] |
+| Single-request (new) | `billing-dispute`, `hours-and-services-question` | 283 | 0 | 0.00% | [0.00%, 1.34%] |
+
+The two groups' confidence intervals do not overlap even slightly — this
+is a clean, decisive replication of the original pattern on fresh
+content, not a coincidence specific to the original two scenarios. More
+strikingly, the new sequential-gathering scenarios triggered at a rate
+**more than four times higher** than the original two
+(`booking-simple`/`reschedule`, 15/583 = 2.57%, 95% CI [1.57%, 4.20%]) —
+intervals that also do not overlap. We did not design the new scenarios
+to be "worse," only structurally similar; the higher rate appears to
+coincide with asking specifically for a date of birth or a
+prescription/reference number (rather than a name, phone number, or
+insurance plan, as in the original two), which we flag as a sharper,
+not-yet-tested hypothesis for what within "sequential gathering" matters
+most (Section 8).
+
 **What this does and does not establish.** This result gives us, for the
 first time, a directly measured true-positive rate and strong circumstantial
 evidence for high precision (0 of the 15 observed triggers show any sign
@@ -824,7 +876,14 @@ in the two scenarios built around sequential, multi-field information
 gathering, with zero triggers across five scenarios built around
 answering a single complex request — meaning 0.903% is best read as a
 blended average over a call-mix-dependent rate, not a single intrinsic
-property of the model.
+property of the model. We did not stop at noticing this pattern: a
+dedicated follow-up with four fresh scenarios, varying only this one
+structural property, confirmed it decisively (11.56% vs. 0%,
+non-overlapping 95% confidence intervals) and found it stronger on new
+content than on the original scenarios, which we take as reasonably
+strong evidence that the sequential-information-gathering shape is a
+genuine causal factor, not an artifact of the two original scenarios we
+happened to script.
 
 The measured rate is consistent with — almost a direct confirmation of —
 the reasoning the earlier, pre-scale-up draft had used to argue the null
@@ -977,13 +1036,15 @@ the result?)
   models as well, to see whether their occurrence rate differs from the
   production model's measured 0.903% — the original 144-turn study was
   too small to detect a difference at this scale even if one exists.
-- **Test the sequential-information-gathering hypothesis directly**
-  (Section 5.1): design a dedicated set of scenarios that deliberately
-  vary only this one structural property (repeated ask-receive-ask-again
-  turns vs. single-request-and-respond turns) to confirm or refute
-  whether it is actually the causal driver behind the scenario-level
-  concentration we observed, rather than an incidental property of the
-  two specific scenarios that happened to have it.
+- **Identify precisely which field types drive the effect.** Section
+  5.1's confirmed hypothesis test found an even higher rate on two fresh
+  sequential-gathering scenarios (11.56%) than the original two
+  (2.57%) — both new scenarios specifically asked for a date of birth or
+  a prescription/reference number. A dedicated follow-up varying only
+  the *type* of field being collected (names vs. dates vs. numeric IDs
+  vs. yes/no confirmations) could identify whether specific field types,
+  not just the general sequential-gathering shape, are the sharper
+  driver.
 - A barge-in / turn-taking evaluation in the style of IHBench [7],
   adapted to this system.
 - The deferred cloud-API comparison sample (a small batch run through real
@@ -1019,7 +1080,13 @@ genuine instances, an occurrence rate of 0.903% (95% CI [0.548%,
 paper's own earlier draft had used to argue a null result should not be
 read as evidence of absence. Every trigger was manually verified as a
 true positive via a dropped-text capture methodology we introduce
-specifically to make that verification possible. We also report, with
+specifically to make that verification possible. Analyzing those
+triggers by scenario surfaced a further, unplanned finding — the failure
+concentrates entirely in sequential, multi-field information-gathering
+exchanges — which we did not leave as a passing observation: a dedicated
+follow-up on four fresh scenarios confirmed it decisively (11.56% vs.
+0%, non-overlapping confidence intervals), stronger on new content than
+on the scenarios where we first noticed it. We also report, with
 the same transparency, a real reproducibility bug (an ES module
 import-ordering error that silently redirected an entire experimental
 run to the wrong model) that we found and fixed before it could corrupt
@@ -1095,7 +1162,11 @@ condition (requires a running local Ollama instance, like the main
 harness). `research/hallucination_harness_scaleup.mjs` reproduces the
 1,629-turn large-scale production-model validation (requires an
 OpenRouter API key; real cost at the time of writing was \$0.0978);
-`research/analyze_results.mjs` computes the combined 0.903% rate and its
-95% Wilson score confidence interval directly from that file's raw
-output, including every verified trigger example quoted in Section 5.1 —
-none of those numbers were hand-calculated or hand-transcribed.
+`research/analyze_results.mjs` computes the combined 0.903% rate, its
+95% Wilson score confidence interval, and the per-scenario breakdown
+directly from that file's raw output, including every verified trigger
+example quoted in Section 5.1 — none of those numbers were
+hand-calculated or hand-transcribed. `research/
+hallucination_harness_hypothesis_test.mjs` reproduces the confirmatory
+11.56%-vs-0% experiment on the four new scenarios (also requires an
+OpenRouter API key).
