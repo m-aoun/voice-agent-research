@@ -264,11 +264,17 @@ export class Brain {
           const cut = firstSegmentEnd((full + delta).slice(from));
           if (cut !== -1) {
             const keep = (full + delta).slice(0, from + cut);
+            const dropped = (full + delta).slice(from + cut);
             spoken += keep.slice(full.length);
             full = keep;
             flushSentence(true);
             await reader.cancel().catch(() => {});
-            this.log.warn?.('dropped extra text glued after the first reply');
+            // Diagnostic-only addition: the dropped continuation text is
+            // included in the log call purely so research harnesses can
+            // capture and manually verify it (what the heuristic actually
+            // cut was not previously recoverable). Does not change control
+            // flow or production behavior.
+            this.log.warn?.({ dropped }, 'dropped extra text glued after the first reply');
             truncated = true;
             break;
           }

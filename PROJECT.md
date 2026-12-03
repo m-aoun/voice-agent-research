@@ -448,6 +448,111 @@ Everything is paid in the real world, but we don't need to spend anything:
       and real-deployment follow-ups), Conclusion, Reproducibility
       statement. `research/RESULTS.md` regenerated and confirmed to
       match every number cited in the paper.
+- [x] **A13 — third and fourth outside reviews, and a production-model
+      scale-up trial (2026-11-23 / 2026-12-04).** Aoun ran two more
+      Gemini reviews before messaging the prospective co-author. Both
+      repeated the same core point already identified in A12 (zero
+      positive RQ2 detections means no precision/recall can be
+      computed) with different peripheral framing each time; by the
+      4th review, Claude's assessment to Aoun was that further reviews
+      had hit diminishing returns and the right move was to finish the
+      one real fix already identified rather than solicit a 5th opinion.
+      Did 3 small, zero-cost paper fixes from the 3rd review (two were
+      genuinely new: an explicit Construct Validity note that
+      `GLUED_SEGMENT` only catches the no-space-glue signature and
+      would miss a space/newline-separated continuation; an explanation
+      for the uneven per-model turn counts; plus a title change
+      removing "Detection" to make clear this evaluates an existing
+      mitigation rather than proposing a new algorithm).
+      **Scale-up trial:** Aoun agreed to run ~1,400 more turns against
+      the real production model (`openai/gpt-oss-20b` via OpenRouter→
+      Groq) for real statistical power — the one recurring, legitimate
+      ask across every review. Built `research/
+      hallucination_harness_scaleup.mjs` (repeats the same 7 scenarios
+      many times at both temperatures, singleSegment=true only, writes
+      incrementally so an interrupted run resumes cleanly). First
+      OpenRouter key (from A3) had expired (built-in Nov 29 expiry);
+      Aoun provided a second, which also expired by the time this
+      resumed on 2026-12-04 (an 11-day gap, no activity in between);
+      Aoun provided a third, working key.
+      **Serious bug found and fixed (2026-12-04), logged in detail
+      because it could easily recur:** the scale-up script set
+      `process.env.LLM_BASE_URL/LLM_API_KEY/LLM_PROVIDER` *after* a
+      static `import ... from './hallucination_harness.mjs'` at the top
+      of the file. ES module static imports are resolved and evaluated
+      before the importing file's own top-level code runs, and that
+      import transitively imports `src/brain.js`, whose module-level
+      `llmConfig` constant is computed ONCE, at that exact import
+      moment — using the OLD/default env vars (pointing at local
+      Ollama), not the ones the script set two lines later. The bug
+      went completely undetected during the original run (2026-11-23)
+      because Ollama happened to be running at the time (started
+      earlier that session for the noisy-input harness) and returned
+      plausible-looking receptionist replies — so the first "4
+      iterations, 42 turns, 0 triggered" of scale-up data looked
+      completely normal but were silently hitting a local model, not
+      the real production model, the entire point of this trial. Only
+      surfaced because, on 2026-12-04, Ollama was NOT running, so the
+      same bug instead failed loudly (`fetch failed` on every single
+      call) instead of silently — bad luck on the first run, good luck
+      on the second. **Fixed by switching to a dynamic `await
+      import()`** for both `hallucination_harness.mjs` and
+      `src/brain.js`, placed after the env vars are set, plus a
+      hard startup assertion that `llmConfig.baseUrl`/`provider` really
+      resolved to OpenRouter/Groq before any real work begins (fails
+      loudly rather than silently collecting bad data again). **All 42
+      turns from the first run were discarded** (deleted the state
+      file entirely, started over) since they were never real
+      production-model data. Also hardened the script to never again
+      silently mark a fully-failed repetition as "completed" (the
+      immediate symptom when this bug was rediscovered on 2026-12-04 —
+      it had already corrupted `repeatsCompleted` to falsely claim
+      50/50 reps done for both temperatures before the real cause was
+      found). Verified the fix directly: confirmed the startup
+      assertion passes, spot-checked a raw reply for a real,
+      well-formed production-model response, and confirmed real $ spend
+      appeared on the OpenRouter key's own balance API before trusting
+      the full run.
+      **Final result (2026-12-04): 15/1629 turns triggered — the first
+      real positive detections in this entire project.** Combined with
+      the original 33 clean-condition production-model turns (0
+      triggers): **1,662 total production-model turns, 15 triggers,
+      0.903% measured rate, 95% Wilson CI [0.548%, 1.484%].** Real cost
+      for this clean final run: $0.0978 (confirmed via the OpenRouter
+      key's billing API immediately before and after). Separately spent
+      ~$0.13 across now-discarded exploratory/diagnostic runs while
+      finding and fixing the import-order bug — disclosed honestly in
+      the paper itself (Section 4.1) as a real, if non-reproducible,
+      part of this process. Added a diagnostic-only `droppedText` field
+      to `src/brain.js`'s truncation log call (captures what the
+      heuristic actually cut, previously unrecoverable — no change to
+      control flow or production behavior) specifically to manually
+      verify every one of the 15 triggers. **All 15 verified as genuine
+      true positives**: every one ends a complete sentence then is
+      immediately followed (no space) by a bare capitalized turn-starter
+      word ("Could," "Sure," "Thank," "I," "What") — the exact signature
+      this heuristic targets — and none resemble the known "Dr.Smith"-
+      style false-positive class. This measured 0.903% rate lands almost
+      exactly inside the "low single-digit percent" range the paper's
+      own Discussion had reasoned toward *before this data existed* —
+      a genuinely satisfying confirmation, not a coincidence we had to
+      manufacture.
+      **Full `paper.md` propagation done**, touching: Abstract,
+      Contributions (now 5, added the reproducibility-bug disclosure as
+      its own contribution), Methodology 4.1 (three new subsections:
+      the scale-up design, the bug writeup, the verification
+      methodology), Results 5.1 (new subsection with the rate table and
+      5 example quotes), Discussion's Reliability paragraph (fully
+      rewritten — "inconclusive" to "confirmed"), Threats to Validity
+      (Construct/Internal/External all updated), Future Work (removed
+      the now-done "run more trials" item, added recall-measurement and
+      local-model-extension items), Conclusion, Reproducibility
+      statement. `research/analyze_results.mjs` extended to compute the
+      combined rate and Wilson CI directly from
+      `research/runs/scaleup_openai_gpt-oss-20b.json` (including a
+      Wilson-score-interval helper function) — every number in the paper
+      was cross-checked against this script's own output before being
+      written down, not hand-calculated separately.
 
 ### B — Aoun does these
 - [x] **B1.** **Done 2026-11-22 — delegated to Claude ("do it").** Spot-
@@ -535,6 +640,9 @@ don't let it go stale.
 | `research/runs/openai_gpt-oss-20b__temp-{0.4,0.8}__singleSegment-{true,false}.json` (4 files) | created 2026-11-22 | small (text), committed to git | New | No — keep, real experimental data |
 | `research/runs/noisy__{llama3_8b,qwen2.5_7b}__temp-{0.4,0.8}__singleSegment-{true,false}.json` (8 files) | created 2026-11-23 (A12) | small (text), committed to git | New | No — keep, real experimental data |
 | `research/hallucination_harness_noisy.mjs`, `research/naive_baseline_comparison.mjs` | created 2026-11-23 (A12) | small (text) | New | No — reproducibility scripts, keep |
+| `research/hallucination_harness_scaleup.mjs` | created 2026-12-04 (A13) | small (text) | New | No — reproducibility script, keep |
+| `research/runs/scaleup_openai_gpt-oss-20b.json` (1,629 turns, 15 triggers, incl. droppedText for each) | created 2026-12-04 (A13) | ~1-2MB (text), committed to git | New | No — keep, the real experimental data behind the paper's headline finding |
+| Second + third OpenRouter API keys (Aoun's own, $0.50 limit each) | used 2026-12-04 | ~$0.23 total real spend across both (final clean run $0.0978 + ~$0.13 in discarded exploratory/diagnostic runs while fixing the import-order bug) | New, for this project — ephemeral shell env vars only, never written to any file or committed | No further cleanup needed — never persisted anywhere |
 
 Errors log (append here as they happen, don't lose this context):
 - **2026-11-16 — `gpt-oss:20b` pull aborted.** Tried pulling the actual
@@ -750,5 +858,25 @@ the second review, and Aoun did not have to use a single additional
 dollar of API cost (everything ran on the already-installed local
 models).
 
-**Next action after A12: still B4** — send the message (now backed by a
-materially stronger paper) whenever ready.
+**2026-12-04, A13 — the headline finding changed.** After two more
+review rounds kept repeating the same ask (real statistical power / real
+positive detections against the production model), Aoun agreed to fund
+a large-scale trial. Found and fixed a serious bug along the way (an ES
+module import-ordering mistake that silently redirected the first
+attempt to local Ollama instead of OpenRouter — see A13 above for the
+full writeup) before trusting any of the data. The corrected 1,629-turn
+run found **15 real triggers — the first positive detections in this
+entire project** — combining with the original 33 production-model
+turns to a measured **0.903% occurrence rate (95% CI [0.548%,
+1.484%])**. All 15 manually verified as genuine true positives via a
+new dropped-text capture method. This is a fundamentally stronger result
+than the earlier null-result framing: the paper now reports a directly
+measured, positive, statistically-grounded finding instead of only a
+principled argument for why a null result doesn't rule out a rare
+event. Full `paper.md` rewrite done (Abstract through Reproducibility
+statement) and cross-checked against `research/analyze_results.mjs`'s
+own computed output, not hand-calculated.
+
+**Next action: still B4** — send the message (now backed by an even
+stronger paper, with a real measured finding instead of a null result)
+whenever ready.

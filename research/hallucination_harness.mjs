@@ -105,9 +105,15 @@ const TEMPERATURES = (process.env.HARNESS_TEMPERATURES || '0.4').split(',').map(
 
 function makeLogger(onTruncated) {
   return {
-    warn: (msg) => {
-      const text = typeof msg === 'string' ? msg : JSON.stringify(msg);
-      if (text.includes('dropped extra text glued after the first reply')) onTruncated();
+    // brain.js calls this either as warn('string') or, for the truncation
+    // case specifically, as warn({ dropped }, 'string') (pino-style,
+    // object first) — handle both so the dropped continuation text (added
+    // purely for research verification, see src/brain.js) is captured.
+    warn: (a, b) => {
+      const text = typeof a === 'string' ? a : (b ?? '');
+      if (text.includes('dropped extra text glued after the first reply')) {
+        onTruncated(typeof a === 'object' ? a?.dropped : undefined);
+      }
     },
   };
 }
@@ -116,7 +122,8 @@ async function runScenario(scenario, { singleSegment, model }) {
   const turnResults = [];
   for (const userTurn of scenario.turns) {
     let truncated = false;
-    const log = makeLogger(() => { truncated = true; });
+    let droppedText = null;
+    const log = makeLogger((dropped) => { truncated = true; droppedText = dropped ?? null; });
     // A fresh Brain per turn, replayed with prior turns, mirrors a real call
     // closely enough for this experiment while keeping each turn independently retryable.
     const brain = new Brain(SYSTEM_PROMPT, log, { singleSegment, model });
@@ -139,6 +146,7 @@ async function runScenario(scenario, { singleSegment, model }) {
       rawReplyText: result.text,
       spokenSentences: sentences,
       truncatedBySingleSegment: truncated,
+      droppedText,
       transfer: result.transfer,
       end: result.end,
       flag: result.flag,

@@ -87,6 +87,46 @@ for (const file of rawFiles) {
   }
 }
 
+// ---------- RQ2 large-scale production-model scale-up ----------
+const scaleupFile = 'scaleup_openai_gpt-oss-20b.json';
+let scaleupTurns = 0;
+let scaleupTriggered = 0;
+let scaleupExamples = [];
+if (fs.existsSync(path.join(runsDir, scaleupFile))) {
+  const scaleupData = loadJSON(scaleupFile);
+  for (const it of scaleupData.iterations) {
+    for (const scenarioTurns of Object.values(it.results)) {
+      for (const t of scenarioTurns) {
+        if (t.error) continue;
+        scaleupTurns++;
+        if (t.truncatedBySingleSegment) {
+          scaleupTriggered++;
+          scaleupExamples.push({ kept: t.rawReplyText, dropped: t.droppedText });
+        }
+      }
+    }
+  }
+}
+// Combine with the original clean-condition production-model turns (the
+// openai_gpt-oss-20b__*__singleSegment-true.json rows above) for the final
+// production-model total.
+const origProdRow = rq2Rows.filter((r) => r.model === 'openai_gpt-oss-20b' && r.mode === 'true');
+const origProdTurns = origProdRow.reduce((s, r) => s + r.turns, 0);
+const origProdTriggered = origProdRow.reduce((s, r) => s + r.truncated, 0);
+const prodTotalTurns = origProdTurns + scaleupTurns;
+const prodTotalTriggered = origProdTriggered + scaleupTriggered;
+const prodRate = prodTotalTurns ? prodTotalTriggered / prodTotalTurns : 0;
+// Wilson score 95% confidence interval
+function wilsonCI(x, n, z = 1.96) {
+  if (n === 0) return [0, 0];
+  const p = x / n;
+  const denom = 1 + (z * z) / n;
+  const center = (p + (z * z) / (2 * n)) / denom;
+  const margin = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return [Math.max(0, center - margin), Math.min(1, center + margin)];
+}
+const [prodCiLow, prodCiHigh] = wilsonCI(prodTotalTriggered, prodTotalTurns);
+
 // ---------- RQ1: latency ----------
 const rq1Files = ['rq1_llama3_8b.json', 'rq1_qwen2.5_7b.json'];
 const rq1Summaries = rq1Files.map((f) => loadJSON(f).summary);
@@ -131,6 +171,15 @@ out += `
 - Raw (uncut) turns inspected: **${baselineTotalTurns}**
 - Naive rule would discard real content from: **${baselineNaiveDamaged}/${baselineTotalTurns} (${(100 * baselineNaiveDamaged / baselineTotalTurns).toFixed(1)}%)**
 - Deployed GLUED_SEGMENT heuristic, re-applied to the same raw text, would incorrectly cut: **${baselineHeuristicCuts}/${baselineTotalTurns} (${(100 * baselineHeuristicCuts / baselineTotalTurns).toFixed(1)}%)**
+
+## RQ2, large-scale production-model validation (openai/gpt-oss-20b only, singleSegment=true)
+
+- Original clean-condition turns: ${origProdTurns} (${origProdTriggered} triggered)
+- Large-scale follow-up turns: ${scaleupTurns} (${scaleupTriggered} triggered)
+- **Combined: ${prodTotalTurns} turns, ${prodTotalTriggered} triggered — rate ${(100 * prodRate).toFixed(3)}%**
+- **95% Wilson score confidence interval: [${(100 * prodCiLow).toFixed(3)}%, ${(100 * prodCiHigh).toFixed(3)}%]**
+
+${scaleupExamples.length ? `Verified trigger examples (kept text / dropped continuation), all ${scaleupExamples.length} from the large-scale run:\n\n` + scaleupExamples.map((e, i) => `${i + 1}. KEPT: "...${e.kept.slice(-60)}" | DROPPED: "${e.dropped}"`).join('\n') : ''}
 
 ## RQ1 — Latency (milliseconds, p50 / p90, n=${rq1Summaries[0]?.n ?? '?'} turns per model + 1 discarded warm-up turn)
 

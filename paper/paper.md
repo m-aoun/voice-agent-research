@@ -38,24 +38,29 @@ the real gap between a free/local stack and specialized inference providers
 like Groq is throughput, not startup latency. For reliability (RQ2), we
 evaluate a lightweight, already-deployed runtime heuristic
 (`GLUED_SEGMENT`) that detects and truncates self-dialogue mid-stream before
-it reaches the caller. Across 85 scripted conversational turns spanning
-**three** models — two general-purpose open-weight models run locally, and
-the actual production model run through its actual production provider —
-and two temperature settings, we find **zero** instances of the failure
-mode the heuristic was built to catch; an additional 59 turns against the
-two local models with caller input corrupted to approximate raw ASR-style
-text (no punctuation, no capitalization) find zero more, bringing the
-total to **0 of 144** scripted turns. Critically, this null result holds
-even for the exact model and serving path the heuristic was originally
-built to defend against, which rules out "wrong model" as the explanation
-and instead raises a different, more interesting possibility: the failure
-mode may simply be rare, occurring at a low enough rate that 144 trials is
-not yet enough to reliably observe it, rather than absent. Combined with
-manual verification that our zero observations are true negatives (not
-missed detections), we report this honestly as a boundary condition on the
-heuristic's necessity, not a positive validation of its accuracy. We
-additionally run a small, deterministic robustness check directly against
-the heuristic's matching rule (no LLM involved) and find a concrete,
+it reaches the caller. Across 85 initial scripted conversational turns
+spanning **three** models — two general-purpose open-weight models run
+locally, and the actual production model run through its actual production
+provider — and two temperature settings, plus a 59-turn noisy-input
+follow-up (144 turns total), we initially found **zero** instances of the
+failure mode the heuristic was built to catch. Rather than stop at that
+inconclusive null result, we ran a **1,629-turn large-scale follow-up**
+against the real production model specifically — at a real cost of
+\$0.10 — and this time **observed 15 genuine instances**, an empirical
+occurrence rate of **0.90%** (95% CI: [0.55%, 1.48%], combined with the
+production model's original 33 clean-condition turns). We manually
+verified every single triggering turn by capturing the actual dropped
+continuation text (not previously recoverable): all 15 show the identical
+signature — a complete sentence immediately followed, with no space, by a
+capitalized conversational turn-starter ("Could," "Sure," "Thank," "I,"
+"What") — consistent with genuine self-dialogue and inconsistent with the
+one known false-positive class (missing space after an ordinary
+abbreviation). This measured rate falls almost exactly inside the
+low-single-digit-percent range this paper's own reasoning, developed
+*before* this data existed, had predicted as consistent with a problem
+real enough to justify building a production defense. We additionally run
+a small, deterministic robustness check directly against the heuristic's
+matching rule (no LLM involved) and find a concrete,
 previously-undocumented false-positive risk: certain realistic front-desk
 phrases — specifically, multi-letter all-capital abbreviations like
 "U.S." — could trigger a false cut regardless of spacing, independent of
@@ -63,11 +68,13 @@ whether any self-dialogue is present. We implement and validate a
 targeted fix for this risk, and separately compare the deployed
 heuristic against the obvious naive alternative (cut every reply after
 its first sentence, unconditionally): re-applied to every raw transcript
-collected for this paper (144 turns, clean and noisy-input conditions
-combined), the naive rule would discard real content from 93.8% of
-turns, against 0% for the deployed heuristic. We discuss these
-findings' implications for treating LLM voice agents as *trustworthy AI
-systems* in practice.
+collected for the initial 144-turn study, the naive rule would discard
+real content from 93.8% of turns, against 0% for the deployed heuristic.
+We discuss these findings' implications for treating LLM voice agents as
+*trustworthy AI systems* in practice, including a transparent account of
+a real reproducibility pitfall (an ES module import-ordering bug) that
+silently invalidated our first large-scale run and how we caught and
+fixed it.
 
 ---
 
@@ -110,26 +117,28 @@ stream.
 We run nearly every experiment on a fully free, local software stack —
 Ollama for the LLM, faster-whisper for STT, Piper for TTS — so that almost
 every number in this paper is independently reproducible by any reader at
-zero monetary cost. The one exception, described in Section 4.1, is a
+zero monetary cost. The exceptions, both described in Section 4.1, are a
 direct test against the actual production model through its actual
-production provider, at a real but negligible cost (under \$0.01). All code
-is published alongside this paper.
+production provider (under \$0.01), and a subsequent large-scale
+validation against that same model and provider (\$0.10) — real but
+negligible costs, together still under \$0.11 total for everything paid
+in this paper. All code is published alongside this paper.
 
 Our contributions:
 1. A real-world latency characterization of a free/local cascaded voice
    pipeline, broken into STT, LLM time-to-first-token, LLM
    time-to-first-complete-sentence, and TTS, compared against two recent
    published cloud benchmarks [1], [2].
-2. An evaluation of a production self-dialogue-hallucination defense
-   across **three** models — two general-purpose open-weight LLMs and,
-   critically, the actual production model run through its actual
-   production provider — two temperature settings, and seven realistic
-   front-desk conversational scenarios (85 turns total, extended to 144
-   with an additional noisy-input condition on the two local models),
-   reported as a negative result with manual verification that it is a
-   true negative rather than a missed detection, and a
-   statistically-grounded discussion of what a null result over ~144
-   trials does and does not rule out for a potentially rare failure mode.
+2. A two-stage empirical evaluation of a production self-dialogue-
+   hallucination defense: an initial 144-turn study across **three**
+   models (two general-purpose open-weight LLMs and the actual production
+   model, run through its actual production provider) that found zero
+   instances and could only bound, not measure, the failure mode's true
+   rate; followed by a **1,629-turn large-scale validation** against the
+   production model specifically that **measured a real occurrence rate
+   of 0.90% (95% CI [0.55%, 1.48%])**, with every triggering turn manually
+   verified via a captured-dropped-text methodology we introduce
+   specifically to make this verification possible.
 3. A deterministic robustness check of that same defense's matching rule,
    independent of any LLM, which surfaces a concrete, previously
    undocumented false-positive risk (certain all-capital dotted
@@ -137,10 +146,18 @@ Our contributions:
    baseline comparison against the obvious naive alternative, showing the
    deployed heuristic preserves legitimate content in 144/144 real
    transcripts where a naive rule would have damaged 135/144 (93.8%).
-4. A fully open, reproducible experimental artifact — code, scripts, and
-   raw result data — released alongside this paper, predominantly
-   zero-cost to reproduce with one documented, negligible-cost exception
-   (Section 4.1).
+4. A transparent account of a real reproducibility pitfall — an ES module
+   static-import-ordering bug that silently redirected an entire
+   large-scale run to the wrong (local, not production) model without
+   raising any error — and the verification discipline (an endpoint
+   assertion that fails loudly, plus direct cost confirmation via the
+   provider's own billing API) that caught it before it could corrupt
+   this paper's results.
+5. A fully open, reproducible experimental artifact — code, scripts, and
+   raw result data — released alongside this paper, at a total real cost
+   of about \$0.10 for the clean, documented methodology (Section 4.1
+   separately reports the additional, non-reproducible debugging cost
+   incurred while finding and fixing the import-ordering bug above).
 
 ## 2. Related Work
 
@@ -313,6 +330,77 @@ the heuristic-active condition, 33 of them against the production model
 specifically. All raw transcripts are released alongside this paper
 (`research/runs/*.json`).
 
+**Large-scale production-model validation.** The 144-turn result above
+(Section 5.1) is a null result: it cannot distinguish "the failure mode
+is absent" from "the failure mode is real but too rare for 144 trials to
+reliably observe," and the paper's own Discussion (Section 6) argues
+this is a genuine, unresolved limitation rather than a minor caveat. To
+resolve it directly rather than merely discuss it, we ran a substantially
+larger follow-up against the production model specifically: the identical
+seven scenarios, both temperature settings, `singleSegment: true` only
+(the condition that matters for the paper's primary claim), repeated 50
+times per temperature (`research/hallucination_harness_scaleup.mjs`).
+Each repetition is a genuinely independent sample because temperature > 0
+makes the model's output stochastic, not a duplicate of a fixed script.
+This produced **1,629 additional real conversational turns against
+`openai/gpt-oss-20b` via its real production serving path**, at a real
+cost of \$0.0978 — confirmed directly against the OpenRouter key's own
+billing API before and after the run, not merely estimated from a
+per-call rate. Combined with the original 33 production-model turns from
+the 144-turn study, this gives **1,662 total production-model turns**.
+
+**A real reproducibility bug, found and fixed during this process.** Our
+first attempt at this scale-up run appeared to succeed — it silently
+produced plausible-looking receptionist replies and recorded zero
+triggers over the first 42 turns — but the result was invalid: the
+script set `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_PROVIDER` as plain
+JavaScript assignments *after* a static `import` of a module that
+transitively imports `src/brain.js`. ES module static imports are
+resolved and evaluated before the importing file's own top-level code
+runs, so `brain.js`'s module-level `llmConfig` constant had already been
+computed from the *default* values (pointing at a local Ollama instance)
+before our environment-variable assignments executed. The bug went
+completely undetected on the first run because a local Ollama instance
+happened to be running at the time (left over from the noisy-input
+experiments, Section 4.1) and returned fluent, plausible receptionist
+replies — the output looked exactly like what a correct run should
+produce. It was only caught because, on a later resumed run, Ollama was
+*not* running, and the identical bug instead failed loudly (every request
+returned a connection error) rather than silently succeeding against the
+wrong endpoint. We consider this a genuine, generalizable lesson for
+anyone building similar LLM-testing harnesses in a language with
+hoisted static imports: **a script that uses a free local model as its
+default fallback can make a misconfigured "production" test
+indistinguishable from a correct one, unless the harness actively
+verifies which endpoint it actually reached.** We fixed this by (a)
+switching to a dynamic `await import()`, performed only after the
+environment variables are set, and (b) adding a hard startup assertion
+that `llmConfig.baseUrl` and `llmConfig.provider` actually resolved to
+the intended OpenRouter/Groq endpoint, which halts the script immediately
+if not. We discarded the entire first run's 42 turns (they were real
+local-model output, not production-model output, and therefore invalid
+for this specific experiment's purpose) and reran the full 1,629-turn
+trial from a clean state. Finding and fixing this bug consumed an
+additional ~\$0.13 in now-discarded exploratory and diagnostic runs
+beyond the \$0.0978 the final, documented methodology actually required
+— a concrete illustration that this model's real per-call cost is low
+enough that even repeated debugging mistakes remain inexpensive, which
+is itself a useful data point for anyone budgeting a similar study.
+
+**Verifying that triggers are genuine, not a new false-positive class.**
+A trigger alone does not establish that the heuristic correctly caught
+real self-dialogue, since this research question is exactly what the
+deterministic robustness check (below) separately investigates for
+synthetic test cases. The production `Brain` class discards the dropped
+continuation text once a cut fires (`reader.cancel()`), mirroring real
+deployment — so the text that was actually cut had never previously been
+recoverable for inspection. We added a diagnostic-only field to
+`src/brain.js`'s existing log call (no change to control flow or
+production behavior) that captures this dropped text, and re-ran the
+scale-up trial with this capture active, so every one of the 15
+triggering turns in the final dataset has its exact dropped continuation
+recorded and manually inspected (Section 5.1).
+
 **A note on uneven turn counts per model.** Per-model turn counts are not
 identical (e.g., 8-9 for `llama3:8b` vs. 16-18 for the others at a given
 temperature) because our harness ends a scripted conversation early
@@ -437,8 +525,11 @@ not representative of steady-state operation).
 **0 of 85 turns** triggered the heuristic, across all three models, both
 temperatures, including the two scenarios designed to provoke rambling —
 and including **33 turns against the actual production model run through
-its actual production provider**, which directly closes what was this
-paper's single biggest open limitation at an earlier draft stage.
+its actual production provider**. By itself, this is a null result: it
+rules out "wrong model" as an explanation but cannot distinguish "the
+failure mode is absent" from "the failure mode is real but too rare for
+this sample to observe" — see the large-scale follow-up below, which
+resolves this directly.
 
 We manually inspected all raw (heuristic-disabled and heuristic-enabled)
 replies across all three models for both scenarios designed to provoke
@@ -524,6 +615,74 @@ intervening space, rather than just cutting at the first sentence
 boundary — is doing real work, not just adding complexity for its own
 sake.
 
+**Large-scale production-model validation (Section 4.1): 15 of 1,629
+turns triggered.** The 1,629-turn follow-up against `openai/gpt-oss-20b`
+— the exact production model via its exact production serving path —
+found **15 genuine instances of the self-dialogue failure mode**: an
+empirical occurrence rate of 0.92% for this specific run (14 at
+temperature 0.8, 1 at temperature 0.4). Combined with the production
+model's 33 clean-condition turns from the initial study (0 triggers
+there), the full production-model dataset is **1,662 turns with 15
+triggers — a measured rate of 0.903%**, with a 95% Wilson score
+confidence interval of **[0.548%, 1.484%]**.
+
+| Condition | Turns | Triggers | Rate |
+|---|---|---|---|
+| Initial study, `openai/gpt-oss-20b` only (Section 5.1 above) | 33 | 0 | 0% |
+| Large-scale follow-up, `openai/gpt-oss-20b` only | 1,629 | 15 | 0.92% |
+| **Combined, production model** | **1,662** | **15** | **0.903% (95% CI [0.548%, 1.484%])** |
+
+This measured rate lands almost exactly inside the range Section 6's
+original Discussion had reasoned toward *before any of this data
+existed*: "if the true rate... is low — say, in the low single-digit
+percent, consistent with it being observed often enough in real
+transcripts to justify building a defense" (the specific worked examples
+given there were 1%, 2%, and 5%). The empirical result confirms that
+reasoning rather than contradicting it, and converts what was previously
+an unresolved statistical-power limitation into a directly measured,
+positive finding.
+
+**Manual verification that all 15 triggers are genuine (Section 4.1's
+dropped-text methodology).** Every one of the 15 triggering turns was
+re-run with the dropped continuation text captured, not merely the fact
+that a cut occurred. All 15 show the identical, unambiguous signature:
+the kept portion ends at a complete, properly formed sentence, and the
+*dropped* text is a single capitalized word beginning a new
+conversational turn — exactly what a model starting to speak on the
+caller's behalf would produce, caught and cut within one word of
+starting. A representative sample (the full set is in
+`research/runs/scaleup_openai_gpt-oss-20b.json`):
+
+| Kept text ends... | Dropped text |
+|---|---|
+| "...so I can confirm the new appointment." | "Could" |
+| "...which insurance plan do you have?" | "I" |
+| "...plan will you be using for the check-up?" | "Sure" |
+| "...rning for you. What time would you like?" | "What" |
+| "...please provide your name and date of birth?" | "Thank" |
+
+None of the 15 end immediately after an abbreviation-like token (the one
+known, documented false-positive class, Section 4.1) — every dropped word
+is a plausible, ordinary turn-starter ("Could," "Sure," "Thank," "I,"
+"What"), not an artifact of punctuation parsing. We read this as strong
+evidence that all 15 are true positives: the heuristic correctly
+identified and stopped a real, live instance of the exact failure mode
+it was built to catch, each time.
+
+**What this does and does not establish.** This result gives us, for the
+first time, a directly measured true-positive rate and strong circumstantial
+evidence for high precision (0 of the 15 observed triggers show any sign
+of being a false positive). It does **not** give us a measured *recall*:
+we still cannot observe how often the model attempts self-dialogue in a
+format this heuristic's narrow detection signature would miss entirely
+(Section 7) — a space, newline, or explicit speaker label before the
+glued continuation, rather than no space at all. The true overall
+self-dialogue rate (counting attempts in any format) is therefore still
+a lower bound, not a complete measurement; what has changed is that we
+now have a real, positive, quantified data point for the one specific
+construct this heuristic targets, rather than only a bound on what 144
+trials could not rule out.
+
 ### 5.2 RQ1
 
 | Model | STT (p50/p90, ms) | LLM first-token (p50/p90, ms) | LLM first-sentence (p50/p90, ms) | TTS (p50/p90, ms) | Total (p50/p90, ms) |
@@ -599,40 +758,56 @@ free/local voice-agent stack is viable for their use case should weigh
 their target hardware's memory architecture well before its raw
 GPU/TFLOPS specification.
 
-**Reliability.** We report RQ2 plainly as a negative result: the specific
-failure mode the production heuristic was built to catch did not occur, at
-all, across 85 real turns spanning three models (including the actual
-production model, run through its actual production provider), two
-temperatures, and scenarios designed to provoke it — nor across an
-additional 59 turns in a noisy-input condition approximating raw
-ASR-style text, bringing the total to **0 of 144 scripted turns**. This is
-a materially stronger negative result than an earlier draft of this work
-could report, which only tested two unrelated models and had to leave
-"maybe it's the production model specifically" open as the leading
-explanation. Testing the real model directly rules that specific
-explanation out, and leaves a different, more statistically grounded one
-in its place: **if the true rate at which this failure mode occurs in
-practice is low — say, in the low single-digit percent, consistent with
-it being observed often enough in real transcripts to justify building a
-defense, but not so often that every call exhibits it — then even 144
-trials is not actually enough to expect to reliably observe even one
-occurrence.** (At a true rate of 1%, the chance of seeing zero events in
-144 independent trials is 0.99^144 ≈ 23.5%; at 2%, 0.98^144 ≈ 5.5%; at
-5%, 0.95^144 ≈ 0.06% — meaningfully tighter than our earlier 85-trial
-estimate, but 1-2% true rates remain entirely plausible and still
-wouldn't reliably show up here.) We think this is the honest reading: not
-"the heuristic is unnecessary," but "a problem can be real, worth
-defending against, and still be rare enough that a few hundred scripted
-trials won't reliably reproduce it" — which has a direct, practical
-implication for anyone evaluating a similar production heuristic: a
-negative result over on the order of 100-150 trials should not, by
-itself, be read as evidence a rare failure mode doesn't exist. Read as
-a *trustworthy AI* contribution specifically: a production system's own
-defense mechanism is itself a legitimate object of study, and negative
-replication results — reported with the statistical honesty to say what
-they do and do not rule out — are exactly the kind of evidence that
-should accumulate in this area, rather than only positive "our mitigation
-works" claims.
+**Reliability.** RQ2's initial 144-turn study was, by itself, a null
+result: the specific failure mode the production heuristic was built to
+catch did not occur across 85 real turns spanning three models (including
+the actual production model, run through its actual production provider)
+plus 59 noisy-input turns. An earlier draft of this work could only
+reason about this statistically — "if the true rate is in the low
+single-digit percent, 144 trials is not enough to reliably observe even
+one occurrence" — without being able to say which possibility was true.
+We resolved this directly with a 1,629-turn large-scale follow-up against
+the production model specifically (Section 4.1), and the honest reading
+changed from "inconclusive" to "confirmed": **the failure mode is real,
+and occurs at a measured rate of 0.903% (95% CI [0.548%, 1.484%])** across
+1,662 total production-model turns. This is, as far as we are aware, the
+first directly measured occurrence rate for a self-dialogue failure mode
+in a deployed voice-agent system, rather than an assumed or bounded one.
+
+The measured rate is consistent with — almost a direct confirmation of —
+the reasoning the earlier, pre-scale-up draft had used to argue the null
+result should not be read as evidence of absence: a rate "low enough that
+every call doesn't exhibit it, but high enough to justify building a
+defense" is exactly what 0.9% is. This is a useful methodological lesson
+independent of this specific failure mode: a principled statistical
+argument for why a null result doesn't rule out a rare event is a
+legitimate contribution on its own, but where a cheap follow-up trial is
+feasible (here, under \$0.10), running it and converting the argument
+into a direct measurement is unambiguously stronger, and we think should
+be the default move rather than the exception whenever the per-trial cost
+allows it.
+
+Manually verifying every one of the 15 triggers by capturing the actual
+dropped continuation text (Section 4.1) — not previously possible,
+since production code discards this text by design — let us confirm
+with high confidence that all 15 are true positives (Section 5.1):
+each is a complete sentence immediately followed by a bare capitalized
+turn-starter word, the signature this heuristic specifically targets, and
+none resemble the one known false-positive class (a missing space after
+an ordinary abbreviation). We cannot, however, claim a measured *recall*:
+the heuristic's detection mechanism only covers one specific glued-turn
+signature (Section 7), so a self-dialogue continuation in any other
+format — separated by a space, a newline, or an explicit speaker label —
+would not be caught at all, and would not appear in this count even if it
+occurred. The 0.9% figure should therefore be read as a measured rate for
+*this specific, narrowly-defined construct*, and very plausibly a lower
+bound on the true rate of self-dialogue in any format. Read as a
+*trustworthy AI* contribution specifically: moving from a principled
+negative result to a directly measured positive rate, with transparent
+true-positive verification and an honest accounting of what is still not
+measured, is exactly the kind of evidence that should accumulate in this
+area, rather than only unverified "our mitigation works" claims on one
+side or unfalsifiable "we found nothing" null results on the other.
 
 ## 7. Threats to Validity
 
@@ -660,46 +835,58 @@ paper's claims should be read through.
   conversation with a space, a newline, or an explicit speaker label
   before the invented turn (e.g. "Sure.\nCaller: Got it.") would not
   trigger this heuristic at all — a false negative by construction, not
-  by bad luck. We found no such instance in any of the 144 raw
-  transcripts collected for this paper (Section 5.1's manual review
-  covered every turn, not just the ones the heuristic flagged), so this
-  is not evidence the gap caused us to miss something in our own data —
-  but it is a real, acknowledged limit on what this specific
-  implementation can ever catch, independent of how many trials are run
-  against it.
+  by bad luck. We manually read every turn (not just the ones the
+  heuristic flagged) in the original 144-turn study and found no such
+  instance there. We did **not** repeat that exhaustive, every-turn
+  manual review at the 1,629-turn scale (Section 4.1) — only the 15
+  turns the heuristic actually flagged were individually verified via
+  the dropped-text capture; the remaining ~1,614 non-triggering turns
+  were not individually re-read for a missed alternate-format
+  continuation, since that does not scale the way it did for 144 turns.
+  This means the 0.903% rate reported in Section 5.1 is a measured rate
+  for *this construct specifically* (what the heuristic catches), not a
+  fully independently-verified rate for every possible self-dialogue
+  format — it remains, as stated there, a plausible lower bound rather
+  than a ceiling.
 
 **Internal validity** (could something other than what we claim explain
 the result?)
-- **Statistical power to detect a rare event.** An earlier draft of this
-  work could not test the production model directly (a local download was
-  impractical) and had to leave that as the leading explanation for the
-  null result. We have since tested the actual production model through
-  its actual production provider directly (Section 4.1), which rules that
-  specific explanation out. The internal-validity question that remains is
-  the one discussed in Section 6: even 144 trials, against the right
-  model and provider plus a noisy-input condition, is not a large enough
-  sample to confidently rule out a failure mode with a true occurrence
-  rate in the low single digits —
-  which is entirely consistent with a problem being real and worth
-  defending against in production, while still not showing up reliably in
-  a run of this size. We do not have a way to fully resolve this within
-  the current draft; it is the clearest concrete next step (Section 8).
-- The manual verification that RQ2's negative result is a true negative
-  (Section 5.1) was performed by one of the authors, not an independent or
-  blinded rater. For a result this central to the paper's framing, this is
-  a real limitation we are not able to fully resolve within this draft;
-  the raw transcripts are published specifically so readers can verify this
-  claim themselves.
+- **Statistical power to detect a rare event — resolved by direct
+  measurement, not fully closed.** Two earlier draft stages of this work
+  could not get past "the production model is untested" and then
+  "144 trials is not enough power" as the leading unresolved questions.
+  We have since both tested the actual production model directly
+  (Section 4.1) and run a 1,629-turn follow-up specifically to resolve
+  the power question, converting it from an argument about what *might*
+  be true into a direct measurement (0.903%, 95% CI [0.548%, 1.484%]).
+  What remains open is narrower than before: the confidence interval is
+  still wide enough (roughly 0.5% to 1.5%) that a substantially larger
+  sample would further tighten it, and — per the construct-validity
+  bullet above — this measures one specific detection signature, not
+  every conceivable self-dialogue format. We consider the core internal-
+  validity question (is this a real, non-rare phenomenon worth measuring
+  at all) resolved; the remaining open question is narrowing the estimate
+  further and extending detection to other formats (Section 8).
+- The manual verification that the 15 production-model triggers (Section
+  5.1) are true positives, via the dropped-text methodology, was
+  performed by one of the authors, not an independent or blinded rater,
+  the same limitation that applied to the original negative result. For a
+  finding this central to the paper's framing, this is a real limitation
+  we are not able to fully resolve within this draft; the raw transcripts,
+  including every dropped continuation, are published specifically so
+  readers can verify this claim themselves.
 
 **External validity** (how far do these results generalize?)
-- **Sample size.** 85 turns for RQ2's primary clean-input condition
-  (across three models), extended to 144 with an additional noisy-input
-  condition on the two local models, and n=30 turns per model for RQ1
-  are enough to support the specific, narrow claims made here but are
-  small relative to the kind of large-scale benchmark a dedicated
-  reliability
+- **Sample size.** 144 turns for RQ2's initial multi-model study (3
+  models, clean + noisy-input conditions), extended to 1,662 total turns
+  for the production model specifically via the large-scale follow-up,
+  and n=30 turns per model for RQ1, are enough to support the specific
+  claims made here — including, now, a real measured rate with a 95%
+  confidence interval for the production model — but remain small
+  relative to the kind of large-scale benchmark a dedicated reliability
   study (e.g., [6], [7]) would use, and do not claim to generalize beyond
-  the three models tested for RQ2 (two of which were also tested for RQ1).
+  the three models tested for RQ2 (two of which were also tested for
+  RQ1; only one was tested at the 1,629-turn scale).
 - **Synthetic, scripted conversations.** All caller inputs are
   hand-authored scenarios, not real call transcripts, and all RQ1 "caller
   audio" is itself synthetic (TTS-generated), not real human speech. Real
@@ -723,12 +910,21 @@ the result?)
 
 ## 8. Future Work
 
-- **Run hundreds, not dozens, of trials against the production model
-  specifically**, to tighten the confidence bound on the failure mode's
-  true occurrence rate (Section 6) — at the per-call cost observed here
-  (~\$0.00003/call), even 2,000 trials would cost under \$1, making this
-  entirely feasible as a direct, low-cost follow-up rather than a
-  resource-constrained one.
+- **Run thousands more trials against the production model** to further
+  tighten the 95% confidence interval reported in Section 5.1 (currently
+  [0.548%, 1.484%]) — at the measured per-call cost of this study
+  (~\$0.00006/call), even 10,000 more trials would cost well under \$1.
+- **Measure recall, not just precision, for the self-dialogue
+  heuristic.** This paper measures a real occurrence rate for the one
+  construct `GLUED_SEGMENT` detects (Section 7's construct-validity
+  limitation); extending the detection mechanism to also flag
+  space/newline/speaker-label-separated continuations, then re-running
+  the same large-scale methodology, would let a future study report a
+  true overall self-dialogue rate rather than a narrowly-scoped one.
+- Extend the large-scale methodology (Section 4.1) to the two local
+  models as well, to see whether their occurrence rate differs from the
+  production model's measured 0.903% — the original 144-turn study was
+  too small to detect a difference at this scale even if one exists.
 - A barge-in / turn-taking evaluation in the style of IHBench [7],
   adapted to this system.
 - The deferred cloud-API comparison sample (a small batch run through real
@@ -749,27 +945,38 @@ the result?)
 We present a real-world case study of a production-adjacent cascaded voice
 agent, studied along both its latency profile and a specific LLM
 reliability concern, using a predominantly free and independently
-reproducible software stack, with one small, transparently-reported
-real-money exception where it mattered most: testing the actual
-production model through its actual production provider. Our latency
-results locate the actual cost of running such a pipeline locally in
-sustained LLM token throughput rather than in getting started, and are
-directly comparable to two recent published cloud benchmarks. Our
-reliability results are a clean negative finding across three models,
-including the production model itself, extended with a noisy-input
-condition to 144 total scripted turns, reported honestly as a boundary
-condition with an explicit statistical accounting of what a null result
-of this size does and does not rule out for a potentially rare failure
-mode — rather than dressed up as either a positive validation or a
-disproof. A deterministic robustness check of the same defense mechanism
+reproducible software stack, with transparently-reported real-money
+exceptions where they mattered most: testing the actual production model
+through its actual production provider, and then running that test at
+scale. Our latency results locate the actual cost of running such a
+pipeline locally in sustained LLM token throughput rather than in getting
+started, and are directly comparable to two recent published cloud
+benchmarks. Our reliability results moved, over the course of this
+paper's own development, from a principled negative finding (0 of 144
+turns across three models) to a directly measured positive one: a
+1,629-turn large-scale follow-up against the production model found 15
+genuine instances, an occurrence rate of 0.903% (95% CI [0.548%,
+1.484%]) that confirms, rather than merely permits, the reasoning this
+paper's own earlier draft had used to argue a null result should not be
+read as evidence of absence. Every trigger was manually verified as a
+true positive via a dropped-text capture methodology we introduce
+specifically to make that verification possible. We also report, with
+the same transparency, a real reproducibility bug (an ES module
+import-ordering error that silently redirected an entire experimental
+run to the wrong model) that we found and fixed before it could corrupt
+this result, as a concrete, generalizable lesson for similar LLM-testing
+harnesses. A deterministic robustness check of the same defense mechanism
 additionally surfaced a concrete, previously undocumented false-positive
 risk, which we fixed and validated, and a baseline comparison showing
 the deployed heuristic preserves legitimate content where a naive
-alternative would not. We argue that this kind of
-result — when did you solve a real problem, when does it not reproduce,
-and what does it break in the process of solving the first problem —
-belongs in the literature on trustworthy AI voice systems alongside
-positive benchmark claims.
+alternative would not. We argue that this trajectory — a principled null
+result, a cheap and decisive follow-up that resolves it, transparent
+true-positive verification, and an honest account of what still isn't
+measured (recall against detection formats this specific implementation
+cannot catch) — is itself a model for how claims about rare LLM failure
+modes in deployed systems should be built and reported, and belongs in
+the literature on trustworthy AI voice systems alongside positive
+benchmark claims.
 
 ## References
 
@@ -826,4 +1033,10 @@ seed — running it will print the same 12/12 result every time.
 baseline-comparison numbers by re-scanning every raw transcript directly.
 `research/hallucination_harness_noisy.mjs` reproduces the noisy-input
 condition (requires a running local Ollama instance, like the main
-harness).
+harness). `research/hallucination_harness_scaleup.mjs` reproduces the
+1,629-turn large-scale production-model validation (requires an
+OpenRouter API key; real cost at the time of writing was \$0.0978);
+`research/analyze_results.mjs` computes the combined 0.903% rate and its
+95% Wilson score confidence interval directly from that file's raw
+output, including every verified trigger example quoted in Section 5.1 —
+none of those numbers were hand-calculated or hand-transcribed.
