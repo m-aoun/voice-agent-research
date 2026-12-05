@@ -257,7 +257,7 @@ export class Brain {
 
         if (this.singleSegment) {
           // Look several characters back so a boundary split across two chunks
-          // is still seen, AND so the CAPS_DOT_RUN abbreviation guard above has
+          // is still seen, AND so the ABBREV_RUN abbreviation guard above has
           // enough context to recognize something like "U.S.A." (6 chars) even
           // if most of it arrived in an earlier chunk.
           const from = Math.max(0, full.length - 10);

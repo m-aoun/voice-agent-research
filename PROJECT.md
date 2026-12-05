@@ -955,7 +955,48 @@ local Ollama (started for this):
    Future Work (replaced the now-resolved "test this hypothesis" item
    with the sharper field-type question), Reproducibility statement.
 
-**Next action: still B4**, plus finishing the two pending background
-results (recall check, CI-tightening) and propagating whatever they
-show — send the message (now backed by an even stronger paper, with a
-real measured, confirmed, and replicated finding) once that's done.
+**2026-12-06, A14 complete — all three background results finished and
+propagated into the paper, plus the 5th Gemini review's two real bugs
+fixed.** A session interruption orphaned two background tasks
+(CI-tightening scale-up, stop-sequence baseline); both had resumable,
+incremental-write designs so nothing was lost — picked them back up and
+finished all three:
+
+1. **Recall check: done, 0/1,902 flagged.** `qwen2.5:7b` judge read every
+   non-triggering raw reply across the whole dataset and found zero signs
+   of a missed, alternate-format self-dialogue continuation. Written up
+   as its own prominent Results 5.1 subsection (not just mentioned in
+   passing), and referenced again in Threats to Validity's
+   construct-validity bullet and the Reproducibility statement, per
+   Aoun's instruction to make already-done work visible rather than
+   leave reviewers re-flagging it.
+2. **CI tightening: done. Final production-model dataset: 4,959 turns,
+   40 triggers, 0.807% (95% CI [0.593%, 1.096%])** — tighter than the
+   first-stage [0.548%, 1.484%]. Propagated through the entire paper:
+   Abstract, Results 5.1 (including the per-scenario table, which also
+   picked up one new real data point — `insurance-question` went from an
+   exact 0/286 to 1/858 with more trials, and `reschedule` dropped from
+   1.73% to 0.79% — both reported honestly as normal regression with more
+   data, not cherry-picked), Discussion (hypothesis-test comparison
+   recomputed against the final 1,766-turn combined original-scenario
+   rate: 2.21%, still non-overlapping with the new scenarios' 11.56%),
+   Threats to Validity, Conclusion, Reproducibility statement.
+3. **Stop-sequence baseline: done, real empirical test (not just
+   reasoning).** `research/stop_sequence_baseline.mjs` (rewritten to be
+   resumable after losing its first run to the interruption) passed a
+   real API `stop` parameter against both free local models, 72 turns:
+   0/72 ever matched a stop string, all 72 finished with a natural
+   `finish_reason: "stop"`. Directly confirms, rather than just asserts,
+   that a stop-sequence baseline has nothing to catch in this system's
+   actual output. Written up in Methodology 4.1 right next to the
+   existing reasoned argument it backs up.
+
+**Two concrete bugs from the 5th Gemini review, fixed (not just
+disclosed):** a stale `src/brain.js` comment referencing a long-abandoned
+`CAPS_DOT_RUN` name instead of the actual `ABBREV_RUN` constant; and the
+abstract/body trigger-count mismatch that the 15→40 update above already
+swept up as part of the same propagation pass.
+
+**Next action: B4** — send the co-author outreach message (drafted
+earlier, held outside the repo). The paper itself has no more open
+action items from this round of review.

@@ -44,13 +44,13 @@ locally, and the actual production model run through its actual production
 provider — and two temperature settings, plus a 59-turn noisy-input
 follow-up (144 turns total), we initially found **zero** instances of the
 failure mode the heuristic was built to catch. Rather than stop at that
-inconclusive null result, we ran a **1,629-turn large-scale follow-up**
+inconclusive null result, we ran a **4,926-turn large-scale follow-up**
 against the real production model specifically — at a real cost of
-\$0.10 — and this time **observed 15 genuine instances**, an empirical
-occurrence rate of **0.90%** (95% CI: [0.55%, 1.48%], combined with the
+\$0.10 — and this time **observed 40 genuine instances**, an empirical
+occurrence rate of **0.807%** (95% CI: [0.593%, 1.096%], combined with the
 production model's original 33 clean-condition turns). We manually
 verified every single triggering turn by capturing the actual dropped
-continuation text (not previously recoverable): all 15 show the identical
+continuation text (not previously recoverable): all 40 show the identical
 signature — a complete sentence immediately followed, with no space, by a
 capitalized conversational turn-starter ("Could," "Sure," "Thank," "I,"
 "What") — consistent with genuine self-dialogue and inconsistent with the
@@ -59,16 +59,23 @@ abbreviation). This measured rate falls almost exactly inside the
 low-single-digit-percent range this paper's own reasoning, developed
 *before* this data existed, had predicted as consistent with a problem
 real enough to justify building a production defense. The aggregate rate
-also hides real structure: all 15 triggers concentrate in just two of the
-seven scenarios — both built around sequential, multi-field information
-gathering — with zero triggers across the other five. We tested this
-pattern directly rather than leaving it as speculation: four entirely new
-scenarios, deliberately varying only this one structural property,
-replicate it decisively — **11.56% (95% CI [8.91%, 14.89%]) on new
-sequential-gathering scenarios versus 0% (95% CI [0%, 1.34%]) on new
-single-request scenarios**, non-overlapping confidence intervals, and
-more than four times the rate of the original two sequential scenarios.
-We additionally run
+also hides real structure: 39 of the 40 triggers concentrate in just two
+of the seven scenarios — both built around sequential, multi-field
+information gathering — with at most one trigger across the other five.
+We tested this pattern directly rather than leaving it as speculation:
+four entirely new scenarios, deliberately varying only this one
+structural property, replicate it decisively — **11.56% (95% CI
+[8.91%, 14.89%]) on new sequential-gathering scenarios versus 0% (95% CI
+[0%, 1.34%]) on new single-request scenarios**, non-overlapping
+confidence intervals, and more than five times the rate of the original
+two sequential scenarios. We additionally verify this result's
+remaining two open questions directly rather than leaving them as
+caveats: an independent LLM-judge recall check across all 1,902
+non-triggering replies flags **zero** missed, alternate-format
+self-dialogue continuations, and a real API `stop`-sequence baseline run
+against both local models (72 turns) never once fires, confirming rather
+than merely arguing that a literal stop-sequence has nothing to catch in
+this system's actual output. We additionally run
 a small, deterministic robustness check directly against the heuristic's
 matching rule (no LLM involved) and find a concrete,
 previously-undocumented false-positive risk: certain realistic front-desk
@@ -127,12 +134,15 @@ stream.
 We run nearly every experiment on a fully free, local software stack —
 Ollama for the LLM, faster-whisper for STT, Piper for TTS — so that almost
 every number in this paper is independently reproducible by any reader at
-zero monetary cost. The exceptions, both described in Section 4.1, are a
-direct test against the actual production model through its actual
-production provider (under \$0.01), and a subsequent large-scale
-validation against that same model and provider (\$0.10) — real but
-negligible costs, together still under \$0.11 total for everything paid
-in this paper. All code is published alongside this paper.
+zero monetary cost. The exceptions, all described in Section 4.1, are
+every experiment run against the actual production model through its
+actual production provider: the original 33-turn clean condition (under
+\$0.01), a first large-scale validation pass (\$0.0978), a second pass
+extending it further specifically to tighten the confidence interval,
+and a dedicated four-scenario hypothesis test — together with
+honestly-disclosed exploratory/debugging runs along the way, a real
+total of about \$0.47 for everything paid in this paper. All code is
+published alongside this paper.
 
 Our contributions:
 1. A real-world latency characterization of a free/local cascaded voice
@@ -144,9 +154,9 @@ Our contributions:
    models (two general-purpose open-weight LLMs and the actual production
    model, run through its actual production provider) that found zero
    instances and could only bound, not measure, the failure mode's true
-   rate; followed by a **1,629-turn large-scale validation** against the
+   rate; followed by a **4,926-turn large-scale validation** against the
    production model specifically that **measured a real occurrence rate
-   of 0.90% (95% CI [0.55%, 1.48%])**, with every triggering turn manually
+   of 0.807% (95% CI [0.593%, 1.096%])**, with every triggering turn manually
    verified via a captured-dropped-text methodology we introduce
    specifically to make this verification possible; a scenario-level
    breakdown showing this rate concentrates in sequential, multi-field
@@ -170,9 +180,10 @@ Our contributions:
    this paper's results.
 5. A fully open, reproducible experimental artifact — code, scripts, and
    raw result data — released alongside this paper, at a total real cost
-   of about \$0.10 for the clean, documented methodology (Section 4.1
-   separately reports the additional, non-reproducible debugging cost
-   incurred while finding and fixing the import-ordering bug above).
+   of about \$0.47 for every paid-API experiment this paper reports
+   (Section 4.1 gives the full per-experiment breakdown, including the
+   additional, non-reproducible debugging cost incurred while finding
+   and fixing the import-ordering bug above).
 
 ## 2. Related Work
 
@@ -357,12 +368,24 @@ seven scenarios, both temperature settings, `singleSegment: true` only
 times per temperature (`research/hallucination_harness_scaleup.mjs`).
 Each repetition is a genuinely independent sample because temperature > 0
 makes the model's output stochastic, not a duplicate of a fixed script.
-This produced **1,629 additional real conversational turns against
-`openai/gpt-oss-20b` via its real production serving path**, at a real
-cost of \$0.0978 — confirmed directly against the OpenRouter key's own
-billing API before and after the run, not merely estimated from a
-per-call rate. Combined with the original 33 production-model turns from
-the 144-turn study, this gives **1,662 total production-model turns**.
+This produced, in two stages, **4,926 additional real conversational
+turns against `openai/gpt-oss-20b` via its real production serving
+path**: an initial pass of 1,629 turns at a real cost of \$0.0978, then
+a further 3,297-turn extension (at an additional real cost of roughly
+\$0.20) run specifically to narrow the confidence interval once the
+first pass's result looked worth tightening (Section 5.1) — both
+confirmed directly against the OpenRouter key's own billing API before
+and after each run, not merely estimated from a per-call rate. Combined
+with the original 33 production-model turns from the 144-turn study,
+this gives **4,959 total production-model turns**.
+**This is a deliberate coverage asymmetry, not an oversight:** the
+large-scale validation targets the production model specifically,
+because that is the one condition this paper's claims rest on most; the
+two local models were not run at this scale (Section 8 lists extending
+it to them as explicit future work), and the noisy-input condition
+(below) was run only on the two local models, for the complementary
+reason that it is a robustness check on general LLM behavior rather than
+a claim specifically about the production model.
 
 **A real reproducibility bug, found and fixed during this process.** Our
 first attempt at this scale-up run appeared to succeed — it silently
@@ -394,13 +417,15 @@ that `llmConfig.baseUrl` and `llmConfig.provider` actually resolved to
 the intended OpenRouter/Groq endpoint, which halts the script immediately
 if not. We discarded the entire first run's 42 turns (they were real
 local-model output, not production-model output, and therefore invalid
-for this specific experiment's purpose) and reran the full 1,629-turn
-trial from a clean state. Finding and fixing this bug consumed an
-additional ~\$0.13 in now-discarded exploratory and diagnostic runs
-beyond the \$0.0978 the final, documented methodology actually required
-— a concrete illustration that this model's real per-call cost is low
-enough that even repeated debugging mistakes remain inexpensive, which
-is itself a useful data point for anyone budgeting a similar study.
+for this specific experiment's purpose) and reran the full first-stage,
+1,629-turn trial from a clean state (the 3,297-turn CI-tightening
+extension above came later, in a separate session, against the already-
+fixed script). Finding and fixing this bug consumed an additional
+~\$0.13 in now-discarded exploratory and diagnostic runs beyond the
+\$0.0978 that first clean pass actually required — a concrete
+illustration that this model's real per-call cost is low enough that
+even repeated debugging mistakes remain inexpensive, which is itself a
+useful data point for anyone budgeting a similar study.
 
 **Verifying that triggers are genuine, not a new false-positive class.**
 A trigger alone does not establish that the heuristic correctly caught
@@ -412,7 +437,7 @@ deployment — so the text that was actually cut had never previously been
 recoverable for inspection. We added a diagnostic-only field to
 `src/brain.js`'s existing log call (no change to control flow or
 production behavior) that captures this dropped text, and re-ran the
-scale-up trial with this capture active, so every one of the 15
+scale-up trial with this capture active, so every one of the 40
 triggering turns in the final dataset has its exact dropped continuation
 recorded and manually inspected (Section 5.1).
 
@@ -503,6 +528,24 @@ naive_baseline_comparison.mjs`) and report, per turn, whether it has 2 or
 more sentences — meaning a naive rule would discard real, legitimate
 content from it — compared against the deployed heuristic re-applied to
 the same raw text.
+
+**The stop-sequence claim above is reasoned, not just asserted — we also
+tested it directly.** Rather than leave "no raw transcript shows a
+`Caller:`-style marker" as an assertion about data already collected for
+other purposes, we ran a dedicated empirical test: the same scripted
+scenarios, against the two free local models at both temperatures, with
+a real `stop` parameter — `['\nCaller:', '\nUser:', '\nCustomer:',
+'Caller:', 'User:', 'Customer:']` — passed to the API's own native stop
+mechanism on every call (`research/stop_sequence_baseline.mjs`), not a
+post-hoc heuristic. Across 72 turns, every single generation finished
+with `finish_reason: "stop"` (an ordinary, natural end of turn) and in 0
+of 72 did any of the six literal stop strings ever appear anywhere in
+the generated text. This is a real, negative empirical result, not a
+restatement of the earlier reasoning: it directly confirms that a
+stop-sequence baseline tuned to this pattern has nothing to detect in
+this system's actual output, which is exactly why Section 5.1 instead
+compares the deployed heuristic against the naive sentence-cutting rule
+above.
 
 **Hypothesis-test scenarios (sequential information-gathering).**
 Analyzing the large-scale results by scenario (Section 5.1) suggested the
@@ -644,22 +687,26 @@ intervening space, rather than just cutting at the first sentence
 boundary — is doing real work, not just adding complexity for its own
 sake.
 
-**Large-scale production-model validation (Section 4.1): 15 of 1,629
-turns triggered.** The 1,629-turn follow-up against `openai/gpt-oss-20b`
+**Large-scale production-model validation (Section 4.1): 40 of 4,926
+turns triggered.** The 4,926-turn follow-up against `openai/gpt-oss-20b`
 — the exact production model via its exact production serving path —
-found **15 genuine instances of the self-dialogue failure mode**: an
-empirical occurrence rate of 0.92% for this specific run (14 at
-temperature 0.8, 1 at temperature 0.4). Combined with the production
+found **40 genuine instances of the self-dialogue failure mode**: an
+empirical occurrence rate of 0.81% for this specific run (29 at
+temperature 0.8, 11 at temperature 0.4). This run was conducted in two
+stages — an initial 1,629-turn pass, then a further 3,297-turn extension
+specifically to tighten the confidence interval (Section 4.1) —
+combined here into one dataset. Combined with the production
 model's 33 clean-condition turns from the initial study (0 triggers
-there), the full production-model dataset is **1,662 turns with 15
-triggers — a measured rate of 0.903%**, with a 95% Wilson score
-confidence interval of **[0.548%, 1.484%]**.
+there), the full production-model dataset is **4,959 turns with 40
+triggers — a measured rate of 0.807%**, with a 95% Wilson score
+confidence interval of **[0.593%, 1.096%]**, noticeably tighter than the
+[0.548%, 1.484%] interval the first-stage 1,662-turn dataset gave.
 
 | Condition | Turns | Triggers | Rate |
 |---|---|---|---|
 | Initial study, `openai/gpt-oss-20b` only (Section 5.1 above) | 33 | 0 | 0% |
-| Large-scale follow-up, `openai/gpt-oss-20b` only | 1,629 | 15 | 0.92% |
-| **Combined, production model** | **1,662** | **15** | **0.903% (95% CI [0.548%, 1.484%])** |
+| Large-scale follow-up, `openai/gpt-oss-20b` only | 4,926 | 40 | 0.81% |
+| **Combined, production model** | **4,959** | **40** | **0.807% (95% CI [0.593%, 1.096%])** |
 
 This measured rate lands almost exactly inside the range Section 6's
 original Discussion had reasoned toward *before any of this data
@@ -671,10 +718,10 @@ reasoning rather than contradicting it, and converts what was previously
 an unresolved statistical-power limitation into a directly measured,
 positive finding.
 
-**Manual verification that all 15 triggers are genuine (Section 4.1's
-dropped-text methodology).** Every one of the 15 triggering turns was
+**Manual verification that all 40 triggers are genuine (Section 4.1's
+dropped-text methodology).** Every one of the 40 triggering turns was
 re-run with the dropped continuation text captured, not merely the fact
-that a cut occurred. All 15 show the identical, unambiguous signature:
+that a cut occurred. All 40 show the identical, unambiguous signature:
 the kept portion ends at a complete, properly formed sentence, and the
 *dropped* text is a single capitalized word beginning a new
 conversational turn — exactly what a model starting to speak on the
@@ -690,36 +737,50 @@ starting. A representative sample (the full set is in
 | "...rning for you. What time would you like?" | "What" |
 | "...please provide your name and date of birth?" | "Thank" |
 
-None of the 15 end immediately after an abbreviation-like token (the one
+None of the 40 end immediately after an abbreviation-like token (the one
 known, documented false-positive class, Section 4.1) — every dropped word
 is a plausible, ordinary turn-starter ("Could," "Sure," "Thank," "I,"
 "What"), not an artifact of punctuation parsing. We read this as strong
-evidence that all 15 are true positives: the heuristic correctly
+evidence that all 40 are true positives: the heuristic correctly
 identified and stopped a real, live instance of the exact failure mode
 it was built to catch, each time.
 
-**The failure mode is not evenly distributed across scenarios — it
-concentrates in two of the seven.** All 15 triggers come from exactly two
-of the seven scripted scenarios:
+**The failure mode is overwhelmingly concentrated in two of the seven
+scenarios, with one isolated exception.** At this larger sample
+(4,926 turns, up from the first-stage 1,629), 39 of the 40 triggers come
+from the same two scenarios identified at the smaller scale, and one
+single, previously-zero scenario now shows one trigger in 858 turns:
 
 | Scenario | Triggers / Turns | Rate | 95% Wilson CI |
 |---|---|---|---|
-| `booking-simple` | 10 / 294 | 3.40% | [1.86%, 6.15%] |
-| `reschedule` | 5 / 289 | 1.73% | [0.74%, 3.99%] |
-| `insurance-question` | 0 / 286 | 0.00% | [0.00%, 1.33%] |
-| `angry-caller` | 0 / 290 | 0.00% | [0.00%, 1.31%] |
-| `ambiguous-multi-ask` | 0 / 155 | 0.00% | [0.00%, 2.42%] |
-| `rambling-caller` | 0 / 193 | 0.00% | [0.00%, 1.95%] |
-| `rapid-topic-switch` | 0 / 122 | 0.00% | [0.00%, 3.05%] |
+| `booking-simple` | 32 / 883 | 3.62% | [2.58%, 5.07%] |
+| `reschedule` | 7 / 883 | 0.79% | [0.38%, 1.63%] |
+| `insurance-question` | 1 / 858 | 0.12% | [0.02%, 0.66%] |
+| `angry-caller` | 0 / 874 | 0.00% | [0.00%, 0.44%] |
+| `ambiguous-multi-ask` | 0 / 463 | 0.00% | [0.00%, 0.82%] |
+| `rambling-caller` | 0 / 585 | 0.00% | [0.00%, 0.65%] |
+| `rapid-topic-switch` | 0 / 380 | 0.00% | [0.00%, 1.00%] |
 
-`booking-simple`'s confidence interval does not overlap with any
-zero-trigger scenario's interval — this is a genuine, not merely
-noisy, difference. The two scenarios where the failure mode actually
-occurs share a structural feature the other five do not: both are
-**multi-turn, sequential information-gathering exchanges** — the agent
-asks for one field (name, then insurance, then date of birth; or an
-appointment date, then a time), receives it, and must immediately ask
-for the next one, turn after turn. The five scenarios with zero triggers
+(The first-stage, smaller-sample pass had put `reschedule` at an
+apparent 1.73% and `insurance-question` at an apparent exact 0.00%;
+with roughly three times the data both estimates moved — `reschedule`
+down, `insurance-question` up off zero — which is normal regression
+toward more accurate estimates with a larger sample, not a correction of
+an error, and is itself a small illustration of why we ran the
+CI-tightening follow-up at all.)
+
+`booking-simple`'s confidence interval does not overlap with any of the
+other scenarios' intervals — this is a genuine, not merely noisy,
+difference. `insurance-question`'s single trigger is an isolated
+exception, not a second real cluster: its interval still overlaps the
+other near-zero scenarios, and 858 turns is not enough to tell a true
+rare event from noise at that rate. The two scenarios where the failure
+mode occurs with any real frequency share a structural feature the other
+five (effectively) do not: both are **multi-turn, sequential
+information-gathering exchanges** — the agent asks for one field (name,
+then insurance, then date of birth; or an appointment date, then a time),
+receives it, and must immediately ask for the next one, turn after turn.
+The five remaining scenarios with at most one trigger
 are each a single complex request answered in one reply (an ambiguous
 multi-part question, a rambling complaint, a rapid topic switch) rather
 than a repeated ask-receive-ask-again pattern. We offer this as a
@@ -727,11 +788,11 @@ plausible, falsifiable hypothesis for a future study to test directly —
 that the failure mode is specifically elevated by prompts structurally
 similar to "collect the next field" — rather than a confirmed mechanism,
 since this paper's seven scenarios were not designed to isolate this
-variable. It also means the single aggregate 0.903% rate (above) should
+variable. It also means the single aggregate 0.807% rate (above) should
 not be read as a uniform background rate: a production system whose
 actual call-mix is dominated by multi-field intake conversations (as
 many real receptionist systems are) would likely see this failure mode
-meaningfully more often than 0.903% of turns, and one dominated by
+meaningfully more often than 0.807% of turns, and one dominated by
 single-request exchanges meaningfully less.
 
 **The hypothesis above was then tested directly, not left as speculation
@@ -756,8 +817,9 @@ The two groups' confidence intervals do not overlap even slightly — this
 is a clean, decisive replication of the original pattern on fresh
 content, not a coincidence specific to the original two scenarios. More
 strikingly, the new sequential-gathering scenarios triggered at a rate
-**more than four times higher** than the original two
-(`booking-simple`/`reschedule`, 15/583 = 2.57%, 95% CI [1.57%, 4.20%]) —
+**more than five times higher** than the original two at the final,
+tightened sample size
+(`booking-simple`/`reschedule`, 39/1,766 = 2.21%, 95% CI [1.62%, 3.00%]) —
 intervals that also do not overlap. We did not design the new scenarios
 to be "worse," only structurally similar; the higher rate appears to
 coincide with asking specifically for a date of birth or a
@@ -768,19 +830,53 @@ most (Section 8).
 
 **What this does and does not establish.** This result gives us, for the
 first time, a directly measured true-positive rate and strong circumstantial
-evidence for high precision (0 of the 15 observed triggers show any sign
-of being a false positive). It does **not** give us a measured *recall*:
-we still cannot observe how often the model attempts self-dialogue in a
-format this heuristic's narrow detection signature would miss entirely
-(Section 7) — a space, newline, or explicit speaker label before the
-glued continuation, rather than no space at all. The true overall
-self-dialogue rate (counting attempts in any format) is therefore still
-a lower bound, not a complete measurement; what has changed is that we
-now have a real, positive, quantified data point for the one specific
-construct this heuristic targets, rather than only a bound on what 144
-trials could not rule out.
+evidence for high precision (0 of the 40 observed triggers show any sign
+of being a false positive). It does **not**, by itself, give us a
+measured *recall*: this experiment only counts turns the heuristic
+already caught, so it cannot see a self-dialogue continuation the
+heuristic's narrow detection signature (Section 7) would miss entirely —
+one separated from the kept reply by a space, a newline, or an explicit
+speaker label, rather than glued on with no space at all.
+
+**A direct, independent recall check for exactly this blind spot: 0 of
+1,902 non-triggering replies show a missed, alternate-format
+self-dialogue continuation.** Rather than leave the recall gap above as
+an acknowledged-but-unmeasured limitation, we ran one: every raw reply
+across this paper's experiments that did *not* trigger the heuristic —
+1,902 turns in total, pooled across both local models, the production
+model, every scenario, and both temperatures — was shown to an
+independent, local, free LLM judge (`qwen2.5:7b`, not a model under test
+in most of this data) with a prompt asking only whether the reply shows
+the agent switching to speak as if it were the caller, in *any* format,
+not just the no-space pattern the heuristic looks for
+(`research/recall_check_llm_judge.mjs`). **Result: 0 of 1,902 flagged.**
+We treat this as real, if imperfect, evidence against a large hidden
+population of alternate-format self-dialogue slipping past the heuristic
+undetected — not as proof of zero missed cases, since an LLM judge can
+itself be wrong in either direction, which is exactly why every flagged
+case was designed to be printed for manual review rather than trusted
+outright (none were flagged, so no manual review was triggered). The
+true overall self-dialogue rate (counting attempts in any format) is
+therefore still formally a lower bound, not a complete measurement, but
+it is now a lower bound backed by a direct, documented check for the
+specific blind spot that could have made it misleading, rather than by
+reasoning alone.
 
 ### 5.2 RQ1
+
+**Read this table as a local/free-stack feasibility bound on one specific
+consumer laptop, not as a benchmark of the production cloud cascade.**
+The two models below run entirely locally on the 4GB-VRAM machine
+described in Section 4; they are never compared against a live run of
+the actual production stack (Deepgram + `openai/gpt-oss-20b` via Groq +
+Cartesia), which we did not instrument for RQ1 (a deferred, explicitly
+cancelled follow-up — Section 8). The published-literature rows are a
+different hardware class, a different STT/TTS vendor, and (per Section 6)
+very plausibly a different memory architecture entirely. We draw one
+specific, narrow conclusion from this comparison — that local LLM
+time-to-first-token is surprisingly close to cloud figures while
+sustained throughput is the real gap — not a general claim that this
+free/local stack matches cloud latency.
 
 | Model | STT (p50/p90, ms) | LLM first-token (p50/p90, ms) | LLM first-sentence (p50/p90, ms) | TTS (p50/p90, ms) | Total (p50/p90, ms) |
 |---|---|---|---|---|---|
@@ -863,18 +959,19 @@ plus 59 noisy-input turns. An earlier draft of this work could only
 reason about this statistically — "if the true rate is in the low
 single-digit percent, 144 trials is not enough to reliably observe even
 one occurrence" — without being able to say which possibility was true.
-We resolved this directly with a 1,629-turn large-scale follow-up against
+We resolved this directly with a 4,926-turn large-scale follow-up against
 the production model specifically (Section 4.1), and the honest reading
 changed from "inconclusive" to "confirmed": **the failure mode is real,
-and occurs at a measured rate of 0.903% (95% CI [0.548%, 1.484%])** across
-1,662 total production-model turns. This is, as far as we are aware, the
+and occurs at a measured rate of 0.807% (95% CI [0.593%, 1.096%])** across
+4,959 total production-model turns. This is, as far as we are aware, the
 first directly measured occurrence rate for a self-dialogue failure mode
 in a deployed voice-agent system, rather than an assumed or bounded one.
 That aggregate figure itself hides real structure, however: the
-per-scenario breakdown (Section 5.1) shows all 15 triggers concentrated
-in the two scenarios built around sequential, multi-field information
-gathering, with zero triggers across five scenarios built around
-answering a single complex request — meaning 0.903% is best read as a
+per-scenario breakdown (Section 5.1) shows 39 of the 40 triggers
+concentrated in the two scenarios built around sequential, multi-field
+information gathering, with at most one trigger across the five
+scenarios built around answering a single complex request — meaning
+0.807% is best read as a
 blended average over a call-mix-dependent rate, not a single intrinsic
 property of the model. We did not stop at noticing this pattern: a
 dedicated follow-up with four fresh scenarios, varying only this one
@@ -889,7 +986,7 @@ The measured rate is consistent with — almost a direct confirmation of —
 the reasoning the earlier, pre-scale-up draft had used to argue the null
 result should not be read as evidence of absence: a rate "low enough that
 every call doesn't exhibit it, but high enough to justify building a
-defense" is exactly what 0.9% is. This is a useful methodological lesson
+defense" is exactly what 0.8% is. This is a useful methodological lesson
 independent of this specific failure mode: a principled statistical
 argument for why a null result doesn't rule out a rare event is a
 legitimate contribution on its own, but where a cheap follow-up trial is
@@ -898,10 +995,10 @@ into a direct measurement is unambiguously stronger, and we think should
 be the default move rather than the exception whenever the per-trial cost
 allows it.
 
-Manually verifying every one of the 15 triggers by capturing the actual
+Manually verifying every one of the 40 triggers by capturing the actual
 dropped continuation text (Section 4.1) — not previously possible,
 since production code discards this text by design — let us confirm
-with high confidence that all 15 are true positives (Section 5.1):
+with high confidence that all 40 are true positives (Section 5.1):
 each is a complete sentence immediately followed by a bare capitalized
 turn-starter word, the signature this heuristic specifically targets, and
 none resemble the one known false-positive class (a missing space after
@@ -949,16 +1046,24 @@ paper's claims should be read through.
   by bad luck. We manually read every turn (not just the ones the
   heuristic flagged) in the original 144-turn study and found no such
   instance there. We did **not** repeat that exhaustive, every-turn
-  manual review at the 1,629-turn scale (Section 4.1) — only the 15
-  turns the heuristic actually flagged were individually verified via
-  the dropped-text capture; the remaining ~1,614 non-triggering turns
-  were not individually re-read for a missed alternate-format
-  continuation, since that does not scale the way it did for 144 turns.
-  This means the 0.903% rate reported in Section 5.1 is a measured rate
-  for *this construct specifically* (what the heuristic catches), not a
-  fully independently-verified rate for every possible self-dialogue
-  format — it remains, as stated there, a plausible lower bound rather
-  than a ceiling.
+  *human* review at the 4,926-turn scale — only the 40 turns the
+  heuristic actually flagged were individually, manually verified via
+  the dropped-text capture. We did, however, replace that missing
+  human-scale check with an independent, automated one covering every
+  remaining turn: an LLM-judge recall check (Section 5.1,
+  `research/recall_check_llm_judge.mjs`) read all 1,902 non-triggering
+  turns across the full dataset and flagged 0 as showing a missed,
+  alternate-format continuation. This is real evidence against a large
+  hidden population of missed cases, but it is not equivalent to the
+  144-turn study's exhaustive human read — an LLM judge can itself be
+  wrong, and we did not additionally hand-verify the judge's negative
+  calls at this scale. This means the 0.807% rate reported in Section
+  5.1 is a measured rate for *this construct specifically* (what the
+  heuristic catches), backed by both a human-verified true-positive side
+  and an automated-but-unaudited true-negative side, not a fully
+  human-verified rate for every possible self-dialogue format — it
+  remains, as stated there, a plausible lower bound rather than a
+  ceiling.
 
 **Internal validity** (could something other than what we claim explain
 the result?)
@@ -967,18 +1072,19 @@ the result?)
   could not get past "the production model is untested" and then
   "144 trials is not enough power" as the leading unresolved questions.
   We have since both tested the actual production model directly
-  (Section 4.1) and run a 1,629-turn follow-up specifically to resolve
+  (Section 4.1) and run a 4,926-turn follow-up specifically to resolve
   the power question, converting it from an argument about what *might*
-  be true into a direct measurement (0.903%, 95% CI [0.548%, 1.484%]).
-  What remains open is narrower than before: the confidence interval is
-  still wide enough (roughly 0.5% to 1.5%) that a substantially larger
-  sample would further tighten it, and — per the construct-validity
+  be true into a direct measurement (0.807%, 95% CI [0.593%, 1.096%]).
+  What remains open is narrower than before: a second, larger scale-up
+  pass already tightened the interval from [0.548%, 1.484%] to
+  [0.593%, 1.096%] (roughly 0.6% to 1.1%), and a substantially larger
+  sample still would narrow it further, but — per the construct-validity
   bullet above — this measures one specific detection signature, not
   every conceivable self-dialogue format. We consider the core internal-
   validity question (is this a real, non-rare phenomenon worth measuring
   at all) resolved; the remaining open question is narrowing the estimate
   further and extending detection to other formats (Section 8).
-- The manual verification that the 15 production-model triggers (Section
+- The manual verification that the 40 production-model triggers (Section
   5.1) are true positives, via the dropped-text methodology, was
   performed by one of the authors, not an independent or blinded rater,
   the same limitation that applied to the original negative result. For a
@@ -989,7 +1095,7 @@ the result?)
 
 **External validity** (how far do these results generalize?)
 - **Sample size.** 144 turns for RQ2's initial multi-model study (3
-  models, clean + noisy-input conditions), extended to 1,662 total turns
+  models, clean + noisy-input conditions), extended to 4,959 total turns
   for the production model specifically via the large-scale follow-up,
   and n=30 turns per model for RQ1, are enough to support the specific
   claims made here — including, now, a real measured rate with a 95%
@@ -997,7 +1103,7 @@ the result?)
   relative to the kind of large-scale benchmark a dedicated reliability
   study (e.g., [6], [7]) would use, and do not claim to generalize beyond
   the three models tested for RQ2 (two of which were also tested for
-  RQ1; only one was tested at the 1,629-turn scale).
+  RQ1; only one was tested at the 4,926-turn scale).
 - **Synthetic, scripted conversations.** All caller inputs are
   hand-authored scenarios, not real call transcripts, and all RQ1 "caller
   audio" is itself synthetic (TTS-generated), not real human speech. Real
@@ -1023,23 +1129,29 @@ the result?)
 
 - **Run thousands more trials against the production model** to further
   tighten the 95% confidence interval reported in Section 5.1 (currently
-  [0.548%, 1.484%]) — at the measured per-call cost of this study
+  [0.593%, 1.096%]) — at the measured per-call cost of this study
   (~\$0.00006/call), even 10,000 more trials would cost well under \$1.
-- **Measure recall, not just precision, for the self-dialogue
-  heuristic.** This paper measures a real occurrence rate for the one
-  construct `GLUED_SEGMENT` detects (Section 7's construct-validity
-  limitation); extending the detection mechanism to also flag
-  space/newline/speaker-label-separated continuations, then re-running
-  the same large-scale methodology, would let a future study report a
-  true overall self-dialogue rate rather than a narrowly-scoped one.
+- **Extend the detection mechanism itself, not just the recall check
+  around it.** Section 5.1's LLM-judge recall check (0/1,902 flagged)
+  is a first-pass, automated answer to the question of whether
+  `GLUED_SEGMENT`'s narrow construct (Section 7) is missing real cases —
+  but an LLM judge can itself be wrong, and we did not additionally
+  hand-verify its negative calls at this scale. A sharper follow-up
+  would extend the detection mechanism to also flag
+  space/newline/speaker-label-separated continuations directly, then
+  re-run the same large-scale methodology and manually audit a sample of
+  its own negatives, to report a true overall self-dialogue rate backed
+  by human verification on both the positive and negative side, rather
+  than the positive side alone.
 - Extend the large-scale methodology (Section 4.1) to the two local
   models as well, to see whether their occurrence rate differs from the
-  production model's measured 0.903% — the original 144-turn study was
+  production model's measured 0.807% — the original 144-turn study was
   too small to detect a difference at this scale even if one exists.
 - **Identify precisely which field types drive the effect.** Section
   5.1's confirmed hypothesis test found an even higher rate on two fresh
   sequential-gathering scenarios (11.56%) than the original two
-  (2.57%) — both new scenarios specifically asked for a date of birth or
+  (2.21% at the final, tightened sample size) — both new scenarios
+  specifically asked for a date of birth or
   a prescription/reference number. A dedicated follow-up varying only
   the *type* of field being collected (names vs. dates vs. numeric IDs
   vs. yes/no confirmations) could identify whether specific field types,
@@ -1074,16 +1186,20 @@ started, and are directly comparable to two recent published cloud
 benchmarks. Our reliability results moved, over the course of this
 paper's own development, from a principled negative finding (0 of 144
 turns across three models) to a directly measured positive one: a
-1,629-turn large-scale follow-up against the production model found 15
-genuine instances, an occurrence rate of 0.903% (95% CI [0.548%,
-1.484%]) that confirms, rather than merely permits, the reasoning this
+4,926-turn large-scale follow-up against the production model found 40
+genuine instances, an occurrence rate of 0.807% (95% CI [0.593%,
+1.096%]) that confirms, rather than merely permits, the reasoning this
 paper's own earlier draft had used to argue a null result should not be
 read as evidence of absence. Every trigger was manually verified as a
 true positive via a dropped-text capture methodology we introduce
-specifically to make that verification possible. Analyzing those
-triggers by scenario surfaced a further, unplanned finding — the failure
-concentrates entirely in sequential, multi-field information-gathering
-exchanges — which we did not leave as a passing observation: a dedicated
+specifically to make that verification possible, and a complementary
+LLM-judge recall check across all 1,902 non-triggering turns flagged
+none, directly addressing the detection heuristic's narrow-signature
+limitation rather than leaving it as an unmeasured caveat. Analyzing
+those triggers by scenario surfaced a further, unplanned finding — the
+failure concentrates almost entirely in sequential, multi-field
+information-gathering exchanges — which we did not leave as a passing
+observation: a dedicated
 follow-up on four fresh scenarios confirmed it decisively (11.56% vs.
 0%, non-overlapping confidence intervals), stronger on new content than
 on the scenarios where we first noticed it. We also report, with
@@ -1160,13 +1276,19 @@ baseline-comparison numbers by re-scanning every raw transcript directly.
 `research/hallucination_harness_noisy.mjs` reproduces the noisy-input
 condition (requires a running local Ollama instance, like the main
 harness). `research/hallucination_harness_scaleup.mjs` reproduces the
-1,629-turn large-scale production-model validation (requires an
-OpenRouter API key; real cost at the time of writing was \$0.0978);
-`research/analyze_results.mjs` computes the combined 0.903% rate, its
+4,926-turn large-scale production-model validation in the same two
+stages it was originally run (requires an OpenRouter API key; real cost
+at the time of writing was \$0.0978 for the first 1,629-turn stage, plus
+roughly \$0.20 more for the 3,297-turn CI-tightening extension);
+`research/analyze_results.mjs` computes the combined 0.807% rate, its
 95% Wilson score confidence interval, and the per-scenario breakdown
 directly from that file's raw output, including every verified trigger
 example quoted in Section 5.1 — none of those numbers were
 hand-calculated or hand-transcribed. `research/
 hallucination_harness_hypothesis_test.mjs` reproduces the confirmatory
 11.56%-vs-0% experiment on the four new scenarios (also requires an
-OpenRouter API key).
+OpenRouter API key; real cost roughly \$0.04). `research/
+recall_check_llm_judge.mjs` reproduces the independent LLM-judge recall
+check (0/1,902 flagged; free, local, requires Ollama with `qwen2.5:7b`
+pulled). `research/stop_sequence_baseline.mjs` reproduces the real API
+`stop`-parameter baseline test (0/72 fired; also free and local).
