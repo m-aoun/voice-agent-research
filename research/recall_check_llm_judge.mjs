@@ -58,10 +58,14 @@ async function judge(text) {
   return answer.startsWith('YES');
 }
 
+// Files in runs/ that are not harness result files (this script's own
+// output, the stop-sequence baseline's output) and must not be scanned.
+const NOT_HARNESS_OUTPUT = new Set(['recall_check_results.json', 'stop_sequence_baseline.json']);
+
 function collectTurns() {
   const turns = []; // { source, scenario, text }
   for (const file of fs.readdirSync(runsDir)) {
-    if (!file.endsWith('.json') || file.startsWith('rq1_')) continue;
+    if (!file.endsWith('.json') || file.startsWith('rq1_') || NOT_HARNESS_OUTPUT.has(file)) continue;
     const full = path.join(runsDir, file);
     let data;
     try {
@@ -74,6 +78,7 @@ function collectTurns() {
     const iterations = data.iterations ? data.iterations.map((it) => it.results) : [data];
     for (const results of iterations) {
       for (const [scenario, scenarioTurns] of Object.entries(results)) {
+        if (!Array.isArray(scenarioTurns)) continue;
         for (const t of scenarioTurns) {
           if (t.error) continue;
           if (t.truncatedBySingleSegment) continue; // only non-triggering turns are in scope here
@@ -86,26 +91,51 @@ function collectTurns() {
   return turns;
 }
 
+const outFile = path.join(runsDir, 'recall_check_results.json');
+
+// Resumable: writes after every turn, not just at the end -- a prior
+// version of this script wrote once at completion and, separately, was
+// run against an earlier, smaller snapshot of the scale-up dataset
+// before it finished growing, silently understating its own coverage.
+// Both are fixed here: incremental writes, and a key that includes the
+// source file so a re-run against a since-grown dataset re-checks only
+// what's actually new rather than silently skipping it.
+function loadExisting() {
+  if (fs.existsSync(outFile)) {
+    const prior = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+    // Older result-file shape (pre-resumability) only recorded flagged
+    // items, not every checked item, so it can't be resumed from --
+    // start fresh rather than risk silently treating unseen turns as done.
+    if (Array.isArray(prior.checked)) return prior;
+  }
+  return { judgeModel: JUDGE_MODEL, checked: [] };
+}
+
 async function main() {
   const turns = collectTurns();
-  console.log(`Checking ${turns.length} non-triggering raw replies with an independent LLM judge (${JUDGE_MODEL})...`);
-  const flagged = [];
-  let checked = 0;
+  const state = loadExisting();
+  const done = new Set(state.checked.map((c) => `${c.source}|${c.scenario}|${c.text}`));
+  console.log(`${turns.length} non-triggering raw replies in the current dataset; ${done.size} already checked from a prior run.`);
+  let checkedNow = 0;
   for (const t of turns) {
+    const key = `${t.source}|${t.scenario}|${t.text}`;
+    if (done.has(key)) continue;
     const isFlagged = await judge(t.text);
-    checked++;
+    state.checked.push({ source: t.source, scenario: t.scenario, text: t.text, flagged: isFlagged });
+    done.add(key);
+    checkedNow++;
     if (isFlagged) {
-      flagged.push(t);
-      console.log(`\nFLAGGED (#${checked}/${turns.length}, ${t.source} / ${t.scenario}):`);
+      console.log(`\nFLAGGED (${t.source} / ${t.scenario}):`);
       console.log(JSON.stringify(t.text));
     }
-    if (checked % 100 === 0) console.log(`...${checked}/${turns.length} checked, ${flagged.length} flagged so far`);
+    if (checkedNow % 50 === 0) {
+      fs.writeFileSync(outFile, JSON.stringify(state, null, 2));
+      console.log(`...${state.checked.length}/${turns.length} total checked so far`);
+    }
   }
-  fs.writeFileSync(
-    path.join(runsDir, 'recall_check_results.json'),
-    JSON.stringify({ judgeModel: JUDGE_MODEL, totalChecked: turns.length, flaggedCount: flagged.length, flagged }, null, 2)
-  );
-  console.log(`\nDONE. ${flagged.length}/${turns.length} flagged by the judge as a possible missed alternate-format self-dialogue instance.`);
+  fs.writeFileSync(outFile, JSON.stringify(state, null, 2));
+  const flaggedCount = state.checked.filter((c) => c.flagged).length;
+  console.log(`\nDONE. ${state.checked.length} total turns checked (${turns.length} in current dataset). ${flaggedCount} flagged.`);
   console.log('Every flagged instance needs manual review before being counted as a real finding (the judge itself can be wrong).');
 }
 

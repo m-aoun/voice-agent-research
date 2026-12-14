@@ -795,6 +795,24 @@ many real receptionist systems are) would likely see this failure mode
 meaningfully more often than 0.807% of turns, and one dominated by
 single-request exchanges meaningfully less.
 
+**Ruling out a simpler confound: this is not just "later turns are
+riskier."** A natural alternative explanation is that `booking-simple`
+and `reschedule` trigger more simply because they run slightly longer
+(3 scripted turns) than the two shortest zero-trigger scenarios (2
+turns), so the effect could be generic turn-position risk rather than
+anything specific to sequential field-collection. The data rules this
+out: `angry-caller` and `insurance-question` are also 3-turn scenarios,
+yet stay at essentially 0% at every turn index (0.00%, 0.00%, 0.36%),
+while `booking-simple` and `reschedule` climb with each successive turn
+within the *same* scenario (`booking-simple`: 0.00% → 4.04% → 6.90%;
+`reschedule`: 0.00% → 0.67% → 1.71%). If this were purely a
+turn-count effect, the other two 3-turn scenarios would show the same
+climb and they do not. The pattern is specific to the two
+sequential-gathering scenarios, and — if anything — it *compounds* as
+the "ask for the next field" pattern repeats within a single call,
+which is additional, more granular evidence for the structural
+explanation above rather than a competing one.
+
 **The hypothesis above was then tested directly, not left as speculation
 — and confirmed more strongly than expected.** We designed four entirely
 new scenarios, none reused from the original seven, deliberately varying
@@ -826,7 +844,14 @@ coincide with asking specifically for a date of birth or a
 prescription/reference number (rather than a name, phone number, or
 insurance plan, as in the original two), which we flag as a sharper,
 not-yet-tested hypothesis for what within "sequential gathering" matters
-most (Section 8).
+most (Section 8). One honest limitation specific to this four-scenario
+experiment: the two sequential-gathering scenarios here have 3 scripted
+turns each and the two single-request scenarios have 2, so turn-count
+and structure are confounded *within this experiment alone* — we rely on
+the main scale-up dataset's scenario-vs-turn-index breakdown above,
+which has equal-length (3-turn) zero-trigger controls, to rule out
+turn-position as the real driver rather than re-deriving that separately
+here.
 
 **What this does and does not establish.** This result gives us, for the
 first time, a directly measured true-positive rate and strong circumstantial
@@ -1007,7 +1032,7 @@ the heuristic's detection mechanism only covers one specific glued-turn
 signature (Section 7), so a self-dialogue continuation in any other
 format — separated by a space, a newline, or an explicit speaker label —
 would not be caught at all, and would not appear in this count even if it
-occurred. The 0.9% figure should therefore be read as a measured rate for
+occurred. The 0.807% figure should therefore be read as a measured rate for
 *this specific, narrowly-defined construct*, and very plausibly a lower
 bound on the true rate of self-dialogue in any format. Read as a
 *trustworthy AI* contribution specifically: moving from a principled
